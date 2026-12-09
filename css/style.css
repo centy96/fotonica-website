@@ -205,8 +205,6 @@ button { font: inherit; color: inherit; }
   will-change: transform;
 }
 .hero__mark svg { width: 100%; height: 100%; overflow: visible; }
-.hero__ph { transition: opacity .25s; }
-.hero.ph-out .hero__ph { opacity: 0; }
 .hero__f {
   filter:
     drop-shadow(calc(var(--ab, 3px) * -1) 0 0 rgba(255, 45, 35, .75))
@@ -300,10 +298,6 @@ button { font: inherit; color: inherit; }
 .wave-row__nm { grid-column: 2; color: var(--c); }
 .wave-row__w { grid-column: 2; width: 100%; height: 40px; overflow: hidden; }
 .wave-row__w path { fill: none; stroke: var(--c); stroke-width: 1.6; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 4px var(--c)); opacity: .55; transition: opacity .4s; }
-.wave-row.is-lit::before { opacity: 1; }
-.wave-row.is-lit .wave-row__t { color: var(--c); text-shadow: 0 0 30px color-mix(in srgb, var(--c) 55%, transparent); }
-.wave-row.is-lit .wave-row__w path { opacity: 1; }
-@media (min-width: 900px) { .wave-row.is-lit .wave-row__t { transform: translateX(14px); } }
 @media (hover: hover) {
   .wave-row:hover::before { opacity: 1; }
   .wave-row:hover .wave-row__t { transform: translateX(14px); color: var(--c); text-shadow: 0 0 30px color-mix(in srgb, var(--c) 55%, transparent); }
@@ -350,11 +344,6 @@ button { font: inherit; color: inherit; }
 .work .win:hover .win__bar { background: linear-gradient(180deg, #ff6a2a, #d8400c); }
 .work .win:hover .win__name, .work .win:hover .win__btns i { color: var(--ink); border-color: rgba(0,0,0,.3); }
 }
-.win.is-lit { border-color: rgba(255, 84, 24, .6); box-shadow: 0 0 0 1px rgba(255,84,24,.25), 0 40px 80px -30px rgba(255, 84, 24, .25); }
-.win.is-lit .win__bar { background: linear-gradient(180deg, #ff6a2a, #d8400c); }
-.win.is-lit .win__name, .win.is-lit .win__btns i { color: var(--ink); border-color: rgba(0,0,0,.3); }
-.term.is-lit .win__bar { background: linear-gradient(180deg, #13251a, #0b160f); }
-.term.is-lit .win__name, .term.is-lit .win__btns i { color: var(--phosphor-dim); border-color: rgba(61,255,110,.25); }
 .win__info { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 18px 18px 20px; border-top: 1px solid var(--line); }
 .win__info h3 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 28px; line-height: 1.1; }
 .win__info p { margin: 0; color: var(--paper-faint); }
@@ -369,7 +358,7 @@ button { font: inherit; color: inherit; }
 .vis--orbit .o1 { width: 70%; height: 18%; animation: spin 14s linear infinite; }
 .vis--orbit .o2 { width: 52%; height: 30%; transform: rotate(60deg); border-color: rgba(255, 245, 233, .2); }
 .vis--orbit .o3 { width: 36%; height: 64%; transform: rotate(-30deg); border-color: rgba(61, 255, 110, .35); }
-.vis--orbit .core { transition: opacity .5s; width: 13%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #fff1d6, var(--photon-hot) 40%, var(--photon) 70%); box-shadow: 0 0 60px 10px rgba(255, 84, 24, .5); }
+.vis--orbit .core { width: 13%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #fff1d6, var(--photon-hot) 40%, var(--photon) 70%); box-shadow: 0 0 60px 10px rgba(255, 84, 24, .5); }
 .vis--orbit .o1::after { content: ""; position: absolute; right: -5px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--paper); box-shadow: 0 0 14px var(--paper); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -436,9 +425,7 @@ button { font: inherit; color: inherit; }
 .term__steps li { min-height: 1.35em; white-space: pre-wrap; }
 .term__steps li:first-child { color: var(--paper); text-shadow: 0 0 8px rgba(255,245,233,.5); }
 .term__steps li:last-child { color: var(--photon); text-shadow: 0 0 10px rgba(255, 84, 24, .7); margin-top: .6em; }
-.term__cursor { animation: blink 1s steps(1) infinite; transition: opacity .3s; }
-body.photon-term .term__cursor { opacity: 0; }
-body.photon-orbit .vis--orbit .core { opacity: 0; }
+.term__cursor { animation: blink 1s steps(1) infinite; }
 
 /* ---------- studio / sciame ---------- */
 .studio { position: relative; min-height: 110vh; display: flex; align-items: center; overflow: hidden; border-block: 1px solid var(--line); }
@@ -498,12 +485,6 @@ body.photon-orbit .vis--orbit .core { opacity: 0; }
   -webkit-background-clip: text; background-clip: text; color: transparent;
   filter: drop-shadow(0 0 40px rgba(255, 245, 233, .12));
 }
-.i-wrap { position: relative; }
-.i-dot {
-  position: absolute; left: 68%; top: .39em; width: .11em; height: .11em; margin-left: -.055em; border-radius: 50%;
-  border: 1px dashed rgba(255, 245, 233, .4); transition: border-color .4s;
-}
-body.photon-home .i-dot { border-color: transparent; }
 .footer__word .flare { top: 6%; right: 6%; width: 140px; height: 140px; }
 .footer__row { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: space-between; padding-block: 28px 36px; color: var(--paper-faint); border-top: 1px solid var(--line); }
 .footer__row nav { display: flex; gap: 24px; }
@@ -551,21 +532,3 @@ section[id] { scroll-margin-top: 72px; }
   .origin__text { display: none; }
   .origin__hud { left: var(--pad); right: auto; text-align: left; bottom: 36px; }
 }
-
-/* ---------- il fotone ---------- */
-.photon {
-  position: fixed; left: 0; top: 0; z-index: 95; pointer-events: none;
-  width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%;
-  color: var(--pc, #ff5418);
-  background: radial-gradient(circle at 42% 40%, #fff6e6 0, color-mix(in srgb, currentColor 55%, #fff) 24%, currentColor 58%, color-mix(in srgb, currentColor 80%, #000) 100%);
-  box-shadow: 0 0 14px 3px currentColor, 0 0 46px 12px color-mix(in srgb, currentColor 45%, transparent);
-  opacity: 0; transition: color .6s; will-change: transform, opacity;
-}
-.photon-light {
-  position: fixed; left: 0; top: 0; z-index: 94; pointer-events: none;
-  width: 560px; height: 560px; margin: -280px 0 0 -280px; border-radius: 50%;
-  color: var(--pc, #ff5418);
-  background: radial-gradient(circle, color-mix(in srgb, currentColor 22%, transparent) 0, color-mix(in srgb, currentColor 7%, transparent) 30%, transparent 62%);
-  mix-blend-mode: screen; opacity: 0; transition: color .6s; will-change: transform, opacity;
-}
-.photon-trail { position: fixed; inset: 0; z-index: 93; pointer-events: none; width: 100%; height: 100%; }

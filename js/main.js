@@ -1,6 +1,4 @@
-/* FOTONICA — interazioni
-   Il fotone arancione è l'oggetto centrale: parte dall'orbita del logo e,
-   seguendo lo scroll, attraversa ogni sezione interagendo con essa. */
+/* FOTONICA — interazioni */
 (() => {
   const body = document.body;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -13,11 +11,6 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  const docY = (el) => el.getBoundingClientRect().top + scrollY;
-  const centerOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; };
-
-  /* Stato condiviso tra i moduli */
-  const SH = { ph: { x: -100, y: -100, size: 24, visible: false }, lit: 0 };
 
   const whenVisible = (el, onChange, margin = '0px') => {
     const io = new IntersectionObserver(([e]) => onChange(e.isIntersecting), { rootMargin: margin });
@@ -117,14 +110,6 @@
   /* ---------- hero: orbita del fotone + parallasse ---------- */
   const hero = $('.hero');
   const heroMark = $('#heroMark');
-  const phBack = $('#phBack'), phFront = $('#phFront');
-  const t0 = performance.now();
-  const updateOrbit = () => {
-    const a = reduce ? 0.5 : ((performance.now() - t0) / 6000) * Math.PI * 2;
-    const x = 642 + 159 * Math.cos(a), y = 519 + 12 * Math.sin(a);
-    phBack.setAttribute('cx', x); phBack.setAttribute('cy', y);
-    phFront.setAttribute('cx', x); phFront.setAttribute('cy', y);
-  };
   if (finePointer && !reduce) {
     let tx = 0, ty = 0, px = 0, py = 0, ab = 3, lastX = 0, lastY = 0, running = false;
     hero.addEventListener('mousemove', (e) => {
@@ -153,7 +138,6 @@
     const r = mText.getBoundingClientRect();
     const p = (innerHeight * 0.8 - r.top) / (r.height + innerHeight * 0.25);
     const n = reduce ? words.length : Math.round(clamp(p, 0, 1) * words.length);
-    SH.lit = n;
     words.forEach((w, i) => w.classList.toggle('on', i < n));
   };
   let mTick = false;
@@ -164,7 +148,7 @@
   const rows = $$('.wave-row').map((row) => ({
     row, svg: $('svg', row), path: $('path', row),
     color: getComputedStyle(row).getPropertyValue('--c').trim(),
-    period: 16 + ((+row.dataset.nm - 400) / 300) * 58, amp: 6, phase: Math.random() * 10, hover: false, lit: false
+    period: 16 + ((+row.dataset.nm - 400) / 300) * 58, amp: 6, phase: Math.random() * 10, hover: false
   }));
   rows.forEach((w) => {
     w.row.addEventListener('mouseenter', () => (w.hover = true));
@@ -181,7 +165,7 @@
     const loop = () => {
       if (!on) return;
       rows.forEach((w) => {
-        const active = w.hover || w.lit;
+        const active = w.hover;
         w.amp += ((active ? 15 : 6) - w.amp) * 0.1;
         w.phase -= active ? 0.12 : 0.025;
         drawWave(w);
@@ -191,7 +175,7 @@
     whenVisible($('#servizi'), (v) => { if (v && !on) { on = true; loop(); } else if (!v) on = false; });
   }
 
-  /* ---------- metodo: terminale (parte quando arriva il fotone) ---------- */
+  /* ---------- metodo: terminale che scrive da solo ---------- */
   const steps = $$('#termSteps li');
   const sr = document.createElement('ol');
   sr.className = 'sr-only';
@@ -200,7 +184,7 @@
   $('#termSteps').after(sr);
   const termCursor = $('.term__cursor');
   let typingStarted = false;
-  SH.startTyping = () => {
+  const startTyping = () => {
     if (typingStarted) return;
     typingStarted = true;
     if (reduce) { steps.forEach((li) => (li.textContent = li.dataset.type)); return; }
@@ -215,9 +199,7 @@
     };
     setTimeout(typeStep, 250);
   };
-  if (reduce) SH.startTyping();
-  // riserva: se il fotone non arriva (es. salto diretto) parte comunque
-  whenVisible($('#term'), (v) => { if (v) setTimeout(SH.startTyping, 1600); }, '0px 0px -30% 0px');
+  whenVisible($('#term'), (v) => { if (v) startTyping(); }, '0px 0px -25% 0px');
 
   /* ---------- studio: sciame di cursori che forma la f ---------- */
   (() => {
@@ -227,10 +209,7 @@
     const ARROW = new Path2D('M0 0 L0 15 L3.6 11.6 L6.2 17.4 L8.6 16.4 L6 10.8 L10.8 10.8 Z');
     const TIP = Math.atan2(-1, -0.45);
     let W = 0, H = 0, dpr = 1, parts = [], running = false, assembled = false;
-    const cl = { x: 0, y: 0, r: 10 };
     const m = { x: -9999, y: -9999 };
-
-    SH.cluster = () => { const r = canvas.getBoundingClientRect(); return { x: r.left + cl.x, y: r.top + cl.y, r: cl.r }; };
 
     const build = () => {
       const r = canvas.getBoundingClientRect();
@@ -252,14 +231,14 @@
       const targets = [];
       for (let y = 0; y < off.height; y += gap) for (let x = 0; x < off.width; x += gap)
         if (data[(y * off.width + x) * 4 + 3] > 120) targets.push({ x, y, hot: false });
-      cl.x = 795 * s + ox; cl.y = 526 * s + oy; cl.r = 30 * s;
-      for (let y = -cl.r; y <= cl.r; y += gap * 0.8) for (let x = -cl.r; x <= cl.r; x += gap * 0.8)
-        if (x * x + y * y <= cl.r * cl.r) targets.push({ x: cl.x + x, y: cl.y + y, hot: true });
+      const phx = 795 * s + ox, phy = 526 * s + oy, pr = 30 * s;
+      for (let y = -pr; y <= pr; y += gap * 0.8) for (let x = -pr; x <= pr; x += gap * 0.8)
+        if (x * x + y * y <= pr * pr) targets.push({ x: phx + x, y: phy + y, hot: true });
       const scale = Math.max(0.55, Math.min(1, gap / 11));
       const old = parts;
       parts = targets.map((t, i) => {
         const p = old[i] || { x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, rot: 0 };
-        return { ...p, tx: t.x, ty: t.y, ox: t.x - cl.x, oy: t.y - cl.y, hot: t.hot,
+        return { ...p, tx: t.x, ty: t.y, hot: t.hot,
           sc: scale * (t.hot ? 1.1 : 0.85 + Math.random() * 0.3), wx: Math.random() * W, wy: Math.random() * H, seed: Math.random() * 100 };
       });
       if (reduce) parts.forEach((p) => { p.x = p.tx; p.y = p.ty; });
@@ -272,16 +251,10 @@
       ctx.clearRect(0, 0, W, H);
       ctx.lineWidth = 1; ctx.lineJoin = 'round';
       const time = (t || 0) * 0.001;
-      // le frecce arancioni inseguono il fotone quando passa sullo sciame
-      const cr = canvas.getBoundingClientRect();
-      const ph = SH.ph;
-      const follow = ph.visible && ph.x > cr.left - 40 && ph.x < cr.right + 40 && ph.y > cr.top - 40 && ph.y < cr.bottom + 40;
-      const fx = ph.x - cr.left, fy = ph.y - cr.top;
       for (const p of parts) {
         if (!reduce) {
           let gx, gy, k;
-          if (p.hot && follow) { gx = fx + p.ox * 0.9; gy = fy + p.oy * 0.9; k = 0.05; }
-          else if (assembled) { gx = p.tx; gy = p.ty; k = 0.012; }
+          if (assembled) { gx = p.tx; gy = p.ty; k = 0.012; }
           else { gx = p.wx + Math.sin(time * 0.4 + p.seed) * 60; gy = p.wy + Math.cos(time * 0.3 + p.seed) * 60; k = 0.002; }
           p.vx += (gx - p.x) * k; p.vy += (gy - p.y) * k;
           const dx = p.x - m.x, dy = p.y - m.y, d2 = dx * dx + dy * dy;
@@ -314,8 +287,8 @@
   })();
 
   /* ---------- origine: dalla Calabria al mondo, in caratteri ASCII ----------
-     La Calabria è disegnata con caratteri; scorrendo, i caratteri si staccano,
-     vorticano e si ricompongono formando il globo. */
+     Solo la Calabria, disegnata con caratteri; scorrendo, gli stessi caratteri
+     scivolano in un'unica trasformazione continua e si ricompongono nel globo. */
   (() => {
     const sec = $('#origine');
     const canvas = $('#globe');
@@ -378,7 +351,6 @@
       return (lo, la) => { const x = Math.floor((lo - x0) / res), y = Math.floor((y1 - la) / res); return x >= 0 && y >= 0 && x < w && y < h ? a[y * w + x] : 0; };
     };
     const worldLand = mask([...WORLD, MAINLAND, SICILY, SARDINIA], -180, -90, 180, 90, 0.5);
-    const nearLand = mask([MAINLAND, SICILY], 12, 35.5, 20, 42.5, 0.01);
     const calLand = mask([CALABRIA], 15, 37.5, 18, 40.5, 0.005);
 
     /* proiezione ortografica: diretta e inversa */
@@ -397,16 +369,13 @@
     };
 
     const RAMP = ' .:-=+*#%@';
-    const GLYPHS = '01#%&@$*+=<>/\\|{}[]?!~^';
-    const rnd = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
     const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
-    const C_GREEN = '#3dff6e', C_CAL = '#c8ffd6', C_FLY = '#f2fff5', C_ORANGE = '#ff5418', C_PAPER = '#fff5e9';
+    const C_GREEN = '#3dff6e', C_CAL = '#c8ffd6', C_ORANGE = '#ff5418', C_PAPER = '#fff5e9';
 
     let W = 0, H = 0, dpr = 1, fs = 16, cw = 8, chh = 16, cols = 0, rows = 0, gx0 = 0, gy0 = 0;
     let cx = 0, cy = 0, R0 = 1, Rw = 1;
     let gridA = null, landA = [], labels = [], oceanB = [], parts = [];
-    let running = false, spin = 0, orbA = Math.PI * 0.5, last = performance.now();
-    const G = (SH.globe = { cal: null, orb: null, q: 0 });
+    let running = false, spin = 0, qs = -1, last = performance.now();
     const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
     const cellX = (c) => gx0 + (c + 0.5) * cw, cellY = (r) => gy0 + (r + 0.5) * chh;
 
@@ -457,25 +426,18 @@
         const p = inv(cellX(c) - cx, cellY(r) - cy, R0, HOME[1], HOME[0]);
         if (!p) continue;
         ll[i * 2] = p[0]; ll[i * 2 + 1] = p[1];
-        gridA[i] = calLand(p[0], p[1]) ? 2 : nearLand(p[0], p[1]) ? 1 : 0;
+        gridA[i] = calLand(p[0], p[1]) ? 2 : 0;
       }
       landA = [];
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const i = r * cols + c, k = gridA[i];
         if (!k) continue;
         const coast = (c > 0 && !gridA[i - 1]) || (c < cols - 1 && !gridA[i + 1]) || (r > 0 && !gridA[i - cols]) || (r < rows - 1 && !gridA[i + cols]);
-        let ch, a;
-        if (k === 2) {
-          const lo = ll[i * 2], la = ll[i * 2 + 1];
-          let h = 0;
-          PEAKS.forEach(([, plo, pla, pr]) => { const d2 = ((lo - plo) ** 2 + (la - pla) ** 2) / (pr * pr); h = Math.max(h, Math.exp(-d2)); });
-          ch = coast ? '@' : RAMP[clamp(Math.round(4 + h * 4.5 + hash(c, r) * 1.6), 3, 9)];
-          a = coast ? 1 : 0.6 + h * 0.4;
-        } else {
-          ch = coast ? '+' : (hash(c, r) > 0.5 ? ':' : '.');
-          a = coast ? 0.55 : 0.3;
-        }
-        landA.push({ x: cellX(c), y: cellY(r), ch, a, k });
+        const lo = ll[i * 2], la = ll[i * 2 + 1];
+        let h = 0;
+        PEAKS.forEach(([, plo, pla, pr]) => { const d2 = ((lo - plo) ** 2 + (la - pla) ** 2) / (pr * pr); h = Math.max(h, Math.exp(-d2)); });
+        const ch = coast ? '@' : RAMP[clamp(Math.round(4 + h * 4.5 + hash(c, r) * 1.6), 3, 9)];
+        landA.push({ x: cellX(c), y: cellY(r), ch, a: coast ? 1 : 0.6 + h * 0.4, k });
       }
 
       /* etichette della Calabria */
@@ -487,19 +449,26 @@
       /* scena B: il mondo, e le particelle che collegano A → B */
       const B = worldCells(0);
       oceanB = B.ocean;
-      const cen = (arr) => arr.reduce((m, o) => ((m.x += o.x / arr.length), (m.y += o.y / arr.length), m), { x: 0, y: 0 });
-      const ca = cen(landA), cb = cen(B.land);
-      const A2 = landA.map((o) => ({ ...o, t: Math.atan2(o.y - ca.y, o.x - ca.x) + hash(o.x, o.y) * 0.3 })).sort((m, n) => m.t - n.t);
-      const B2 = B.land.map((o) => ({ ...o, t: Math.atan2(o.y - cb.y, o.x - cb.x) + hash(o.y, o.x) * 0.3 })).sort((m, n) => m.t - n.t);
-      const n = Math.max(A2.length, B2.length);
-      const usedA = new Set(), usedB = new Set();
+      const byY = (m, n) => m.y - n.y || m.x - n.x;
+      const A2 = [...landA].sort(byY), B2 = [...B.land].sort(byY);
+      const BANDS = 36;
+      const yA0 = A2[0].y, yA1 = A2[A2.length - 1].y;
       parts = [];
-      for (let k = 0; k < n; k++) {
-        const ai = Math.floor((k * A2.length) / n), bi = Math.floor((k * B2.length) / n);
-        const a = A2[ai], b = B2[bi];
-        parts.push({ ax: a.x, ay: a.y, ach: a.ch, aa: a.a, ak: a.k, bx: b.x, by: b.y, bch: b.ch, ba: b.a, bk: b.k,
-          dupA: usedA.has(ai), dupB: usedB.has(bi), d: Math.random() * 0.4, sw: (Math.random() - 0.5) * 2, g: rnd() });
-        usedA.add(ai); usedB.add(bi);
+      for (let j = 0; j < BANDS; j++) {
+        const sa = A2.slice(Math.floor((j * A2.length) / BANDS), Math.floor(((j + 1) * A2.length) / BANDS)).sort((m, o) => m.x - o.x);
+        const sb = B2.slice(Math.floor((j * B2.length) / BANDS), Math.floor(((j + 1) * B2.length) / BANDS)).sort((m, o) => m.x - o.x);
+        const m = Math.max(sa.length, sb.length);
+        if (!sa.length || !sb.length) continue;
+        let lastA = -1, lastB = -1;
+        for (let k = 0; k < m; k++) {
+          const ai = Math.floor((k * sa.length) / m), bi = Math.floor((k * sb.length) / m);
+          const A = sa[ai], Bc = sb[bi];
+          parts.push({ ax: A.x, ay: A.y, ach: A.ch, aa: A.a, bx: Bc.x, by: Bc.y, bch: Bc.ch, ba: Bc.a, bk: Bc.k,
+            dupA: ai === lastA, dupB: bi === lastB,
+            // l'onda parte dall'alto della Calabria e scende, con piccole variazioni
+            d: ((A.y - yA0) / Math.max(1, yA1 - yA0)) * 0.3 + hash(A.x, Bc.y) * 0.06 });
+          lastA = ai; lastB = bi;
+        }
       }
     };
 
@@ -516,109 +485,84 @@
       const t = now / 1000;
       const rect = sec.getBoundingClientRect();
       const q = clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
-      G.q = q;
-      const u = clamp((q - 0.3) / 0.5, 0, 1);   // avanzamento della ricomposizione
-      const live = q >= 0.86;                   // dopo: il globo gira davvero
+      // scroll ammortizzato: la rotella non produce scatti
+      qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * 7));
+      const u = smooth(0.1, 0.84, qs);           // un'unica trasformazione Calabria → mondo
+      const e0 = ease(u);
 
+      // rotazione: parte dolcemente a trasformazione finita, si riavvolge se si torna su
       if (!reduce) {
-        if (q > 0.88) spin += dt * 14 * smooth(0.88, 1, q);
-        else if (q < 0.86) spin = 0;
+        if (u >= 1) spin += dt * 14 * smooth(0.84, 1, qs);
+        else { spin = ((spin + 180) % 360 + 360) % 360 - 180; spin *= Math.exp(-dt * 6); if (Math.abs(spin) < 0.05) spin = 0; }
       }
+      const live = u >= 1 || spin !== 0;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       ctx.font = FONT();
       ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
 
-      // mare della Calabria: onde di tilde
-      const seaA = 1 - smooth(0.26, 0.42, q);
+      // mare attorno alla Calabria
+      const seaA = 1 - smooth(0, 0.35, u);
       if (seaA > 0.01) {
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
           if (gridA[r * cols + c]) continue;
           const v = Math.sin(c * 0.31 + r * 0.9 - t * 1.6) + Math.sin(c * 0.07 - r * 0.21 + t * 0.6) * 0.4;
-          if (v > 1.22) put('~', cellX(c), cellY(r), C_GREEN, 0.26 * seaA);
-          else if ((c + r * 3) % 7 === 0) put('.', cellX(c), cellY(r), C_GREEN, 0.12 * seaA);
+          if (v > 1.22) put('~', cellX(c), cellY(r), C_GREEN, 0.24 * seaA);
+          else if ((c + r * 3) % 7 === 0) put('.', cellX(c), cellY(r), C_GREEN, 0.1 * seaA);
         }
       }
 
       // oceano del globo
-      const ocA = smooth(0.62, 0.86, q);
+      const ocA = smooth(0.45, 1, u);
       const scene = live ? worldCells(spin) : null;
       if (ocA > 0.01) (live ? scene.ocean : oceanB).forEach((o) => put(o.ch, o.x, o.y, C_GREEN, o.a * ocA));
 
-      // terre: particelle in volo oppure globo vivo
+      // terre: ogni carattere scivola dalla Calabria al suo posto nel mondo
       if (!live) {
-        const scramble = smooth(0.24, 0.32, q);
         for (const p of parts) {
-          const e = ease(clamp((u - p.d) / 0.6, 0, 1));
-          if (e <= 0) {
-            if (p.dupA) continue;
-            const ch = Math.random() < scramble * 0.55 ? rnd() : p.ach;
-            put(ch, p.ax, p.ay, p.ak === 2 ? C_CAL : C_GREEN, p.aa);
-          } else if (e >= 1) {
-            if (p.dupB) continue;
-            put(p.bch, p.bx, p.by, p.bk === 2 ? C_CAL : C_GREEN, p.ba);
-          } else {
-            const dx = p.bx - p.ax, dy = p.by - p.ay, len = Math.hypot(dx, dy) || 1;
-            const off = Math.sin(Math.PI * e) * p.sw * Math.min(240, len * 0.55);
-            const x = lerp(p.ax, p.bx, e) - (dy / len) * off, y = lerp(p.ay, p.by, e) + (dx / len) * off;
-            if (Math.random() < 0.3) p.g = rnd();
-            put(p.g, x, y, C_FLY, 0.55 + 0.45 * Math.sin(Math.PI * e));
-          }
+          const k = clamp((u - p.d) / 0.64, 0, 1);
+          const e = k * k * (3 - 2 * k);
+          const x = lerp(p.ax, p.bx, e), y = lerp(p.ay, p.by, e);
+          const fa = p.dupA ? e : 1, fb = p.dupB ? 1 - e : 1;
+          const colB = p.bk === 2 ? C_CAL : C_GREEN;
+          if (e < 1) put(p.ach, x, y, C_CAL, p.aa * (1 - e) * fa * fb);
+          if (e > 0) put(p.bch, x, y, colB, lerp(p.aa, p.ba, e) * e * fa * fb);
         }
       } else {
         scene.land.forEach((o) => put(o.ch, o.x, o.y, o.k === 2 ? C_CAL : C_GREEN, o.a));
       }
 
-      // etichette (solo sulla Calabria)
-      const labA = 1 - smooth(0.2, 0.28, q);
+      // etichette (solo all'inizio)
+      const labA = 1 - smooth(0, 0.14, u);
       if (labA > 0.01) {
         labels.forEach((l) => { ctx.textAlign = l.al; put(l.t, l.x, l.y, l.c, 0.85 * labA); });
         ctx.textAlign = 'center';
       }
 
-      // casa: anello di punti che pulsa sotto il fotone
-      const hA = fwd(HOME[0], HOME[1], Rw, LAT_W, HOME[0] - spin);
-      const mixH = smooth(0.3, 0.8, q);
-      const hx = lerp(cx, cx + hA[0], mixH), hy = lerp(cy, cy + hA[1], mixH);
-      const homeA = 1 - smooth(0.84, 0.95, q);
-      if (homeA > 0.01) {
-        const pulse = (t % 1.8) / 1.8, rr = 14 + pulse * 46, nDots = Math.max(8, Math.round((Math.PI * 2 * rr) / (cw * 1.6)));
+      // "sei qui": anello arancione sulla Calabria, la segue fino al globo
+      const hW = fwd(HOME[0], HOME[1], Rw, LAT_W, HOME[0] - spin);
+      const hx = lerp(cx, cx + hW[0], e0), hy = lerp(cy, cy + hW[1], e0);
+      if (!live || hW[2] > 0.15) {
+        const pulse = (t % 2) / 2, rr = lerp(16, 8, e0) + pulse * lerp(44, 22, e0);
+        const nDots = Math.max(8, Math.round((Math.PI * 2 * rr) / (cw * 1.5)));
         for (let k = 0; k < nDots; k++) {
           const a = (k / nDots) * Math.PI * 2;
-          put('·', hx + Math.cos(a) * rr, hy + Math.sin(a) * rr * 0.9, C_ORANGE, (1 - pulse) * homeA);
+          put('·', hx + Math.cos(a) * rr, hy + Math.sin(a) * rr * 0.9, C_ORANGE, (1 - pulse) * 0.9);
         }
-      }
-      const cr = canvas.getBoundingClientRect();
-      G.cal = { x: cr.left + hx, y: cr.top + hy };
-
-      // orbita finale fatta di punti
-      const oA = smooth(0.78, 0.92, q);
-      const orx = Math.min(Rw * 1.38, W * 0.47), ory = Rw * 0.3, rot = -0.32;
-      if (!reduce && q > 0.8) orbA += dt * 0.9;
-      const ex = Math.cos(orbA) * orx, ey = Math.sin(orbA) * ory;
-      const ox = cx + ex * Math.cos(rot) - ey * Math.sin(rot), oy = cy + ex * Math.sin(rot) + ey * Math.cos(rot);
-      G.orb = { x: cr.left + ox, y: cr.top + oy, behind: Math.sin(orbA) < 0 && Math.hypot(ox - cx, oy - cy) < Rw };
-      if (oA > 0.01) {
-        const nDots = Math.round((Math.PI * (orx + ory)) / (cw * 0.9));
-        for (let k = 0; k < nDots; k++) {
-          const a = (k / nDots) * Math.PI * 2, px = Math.cos(a) * orx, py = Math.sin(a) * ory;
-          const x = cx + px * Math.cos(rot) - py * Math.sin(rot), y = cy + px * Math.sin(rot) + py * Math.cos(rot);
-          if (Math.sin(a) < 0 && Math.hypot(x - cx, y - cy) < Rw) continue;
-          put('.', x, y, C_PAPER, 0.45 * oA);
-        }
+        put('@', hx, hy, C_ORANGE, 1);
       }
       ctx.globalAlpha = 1;
 
       // testi e HUD
-      const b = smooth(0.5, 0.68, q);
+      const b = smooth(0.4, 0.75, u);
       lineB.style.opacity = b;
       lineB.style.transform = `translateY(${(1 - b) * 30}px)`;
-      bar.style.width = (q * 100).toFixed(1) + '%';
-      hudP.textContent = q < 0.26 ? 'calabria' : q < 0.82 ? `ricomposizione ${String(Math.round(u * 100)).padStart(3, ' ')}%` : 'mondo';
-      const lat = lerp(HOME[1], LAT_W, mixH), lon = (((HOME[0] - spin) + 540) % 360) - 180;
+      bar.style.width = (qs * 100).toFixed(1) + '%';
+      hudP.textContent = u <= 0 ? 'calabria' : u < 1 ? `ricomposizione ${String(Math.round(u * 100)).padStart(3, ' ')}%` : 'mondo';
+      const lat = lerp(HOME[1], LAT_W, e0), lon = (((HOME[0] - spin) + 540) % 360) - 180;
       hudC.textContent = `${lat.toFixed(2)}°n ${lon.toFixed(2)}°e`;
-      const zf = lerp(R0 / Rw, 1, mixH);
+      const zf = Math.exp(lerp(Math.log(R0 / Rw), 0, e0));
       hudZ.textContent = `zoom ×${zf >= 10 ? zf.toFixed(0) : zf.toFixed(1)}`;
 
       if (running) requestAnimationFrame(draw);
@@ -629,183 +573,6 @@
     let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); if (!running) draw(); }, 150); });
     whenVisible(sec, (v) => { if (v && !running) { running = true; last = performance.now(); requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
     draw();
-  })();
-
-  /* ---------- IL FOTONE: viaggio attraverso il sito ---------- */
-  (() => {
-    const el = $('#photon'), light = $('#photonLight'), trail = $('#photonTrail');
-    const tctx = trail.getContext('2d');
-    const ORANGE = '#ff5418';
-    const PH = SH.ph;
-    let px = -100, py = -100, ps = 28, po = 0, color = ORANGE;
-    const hist = [];
-    const wins = $$('.win');
-
-    /* Ogni stazione: un intervallo di scroll [k0,k1] in cui il fotone è "agganciato" a qualcosa */
-    const stations = [];
-
-    // 1 · orbita del logo
-    stations.push({
-      range: (vh) => [0, vh * 0.04],
-      at: () => { const c = centerOf(phFront); return { x: c.x, y: c.y, s: c.w }; }
-    });
-
-    // 2 · manifesto: il fotone segue l'ultima parola accesa
-    stations.push({
-      range: (vh) => { const t = docY(mText); return [t - vh * 0.8, t - vh * 0.55 + mText.offsetHeight]; },
-      at: () => {
-        const n = SH.lit, w = words[Math.max(0, n - 1)], r = w.getBoundingClientRect();
-        return n ? { x: r.right + 16, y: r.top + r.height * 0.55, s: 18 } : { x: r.left - 22, y: r.top + r.height * 0.55, s: 18 };
-      }
-    });
-
-    // 3 · spettro: surfa sulle onde e prende il colore di ogni servizio
-    let litRow = -1;
-    stations.push({
-      range: (vh) => {
-        const f = rows[0].row, l = rows[rows.length - 1].row;
-        return [docY(f) + f.offsetHeight / 2 - vh * 0.5, docY(l) + l.offsetHeight * 1.1 - vh * 0.5];
-      },
-      at: (p) => {
-        const n = rows.length, f = Math.min(p * n, n - 0.001), i = Math.floor(f), u = f - i, w = rows[i];
-        litRow = i;
-        const r = w.svg.getBoundingClientRect();
-        const xv = 6 + u * 228, yv = 20 + Math.sin((xv / w.period) * Math.PI * 2 + w.phase) * w.amp;
-        return { x: r.left + (xv / 240) * r.width, y: r.top + (yv / 40) * r.height, s: 20, c: w.color };
-      },
-      each: (p, on) => rows.forEach((w, i) => { const lit = on && i === litRow; if (w.lit !== lit) { w.lit = lit; w.row.classList.toggle('is-lit', lit); } })
-    });
-
-    // 4 · lavori: diventa il sole della prima finestra
-    const core = $('.vis--orbit .core');
-    stations.push({
-      range: (vh) => { const y = docY(core) + core.offsetHeight / 2; return [y - vh * 0.58, y - vh * 0.38]; },
-      at: () => { const c = centerOf(core); return { x: c.x, y: c.y, s: c.w }; },
-      each: (p, on) => body.classList.toggle('photon-orbit', on)
-    });
-
-    // 5 · metodo: diventa il cursore del terminale e avvia il programma
-    const term = $('#term');
-    stations.push({
-      range: (vh) => { const y = docY(term) + term.offsetHeight * 0.45; return [y - vh * 0.62, y - vh * 0.3]; },
-      at: () => { const c = centerOf(termCursor); return { x: c.x, y: c.y, s: Math.max(14, c.h * 0.75), c: '#3dff6e' }; },
-      each: (p, on) => { body.classList.toggle('photon-term', on); if (on) SH.startTyping(); }
-    });
-
-    // 6 · studio: torna al suo posto nella f fatta di cursori
-    stations.push({
-      range: (vh) => { const y = SH.cluster().y + scrollY; return [y - vh * 0.6, y - vh * 0.35]; },
-      at: () => { const c = SH.cluster(); return { x: c.x, y: c.y, s: c.r * 1.7 }; }
-    });
-
-    // 7 · origine: sulla Calabria, poi in orbita attorno al mondo
-    const origin = $('#origine');
-    stations.push({
-      range: (vh) => { const t = docY(origin); return [t, t + origin.offsetHeight - vh]; },
-      at: (p) => {
-        const g = SH.globe;
-        if (!g.cal) return { x: innerWidth / 2, y: innerHeight / 2, s: 16 };
-        const w = smooth(0.82, 0.95, p);
-        return { x: lerp(g.cal.x, g.orb.x, w), y: lerp(g.cal.y, g.orb.y, w), s: lerp(18, 16, w), o: g.orb.behind && w > 0.5 ? 0.25 : 1 };
-      }
-    });
-
-    // 8 · firma: diventa il puntino della i di fotonica
-    const dot = $('#iDot');
-    stations.push({
-      range: (vh) => { const y = docY(dot); return [y - vh * 0.8, y - vh * 0.55]; },
-      at: () => { const c = centerOf(dot); return { x: c.x, y: c.y, s: c.w }; },
-      each: (p, on) => body.classList.toggle('photon-home', on && p > 0.6)
-    });
-
-    const resizeTrail = () => {
-      const d = Math.min(devicePixelRatio || 1, 2);
-      trail.width = innerWidth * d; trail.height = innerHeight * d;
-      tctx.setTransform(d, 0, 0, d, 0, 0);
-    };
-    resizeTrail(); addEventListener('resize', resizeTrail);
-
-    const drawTrail = () => {
-      tctx.clearRect(0, 0, innerWidth, innerHeight);
-      if (reduce) return;
-      hist.push([px, py]);
-      if (hist.length > 20) hist.shift();
-      if (po < 0.05) { hist.length = 0; return; }
-      tctx.lineCap = 'round';
-      tctx.strokeStyle = color;
-      tctx.shadowColor = color; tctx.shadowBlur = 12;
-      for (let i = 1; i < hist.length; i++) {
-        const k = i / hist.length;
-        tctx.globalAlpha = k * 0.45 * po;
-        tctx.lineWidth = ps * 0.5 * k;
-        tctx.beginPath(); tctx.moveTo(hist[i - 1][0], hist[i - 1][1]); tctx.lineTo(hist[i][0], hist[i][1]); tctx.stroke();
-      }
-      tctx.globalAlpha = 1;
-    };
-
-    const frame = () => {
-      updateOrbit();
-      const vh = innerHeight, sY = scrollY;
-      const maxS = Math.max(1, document.documentElement.scrollHeight - vh);
-
-      // intervalli ordinati e contenuti nello scroll disponibile
-      let prev = 0;
-      const R = stations.map((s) => {
-        let [a, b] = s.range(vh);
-        a = clamp(Math.max(a, prev), 0, maxS); b = clamp(Math.max(b, a), 0, maxS);
-        prev = b; return [a, b];
-      });
-
-      let target = null, active = -1, ap = 0;
-      for (let i = 0; i < stations.length; i++) {
-        const [a, b] = R[i];
-        if (sY > b && i < stations.length - 1) continue;
-        if (sY >= a || i === 0) {
-          active = i; ap = b > a ? clamp((sY - a) / (b - a), 0, 1) : 1;
-          target = stations[i].at(ap);
-        } else {
-          // in volo tra due stazioni, con una traiettoria ad arco
-          const pb = R[i - 1][1];
-          const t = clamp((sY - pb) / Math.max(1, a - pb), 0, 1), e = ease(t);
-          const A = stations[i - 1].at(1), B = stations[i].at(0);
-          const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy) || 1;
-          const arc = Math.sin(Math.PI * e) * Math.min(160, len * 0.35) * (i % 2 ? 1 : -1);
-          let x = lerp(A.x, B.x, e) - (dy / len) * arc, y = lerp(A.y, B.y, e) + (dx / len) * arc;
-          const k = Math.sin(Math.PI * t);
-          x = lerp(x, clamp(x, 30, innerWidth - 30), k);
-          y = lerp(y, clamp(y, vh * 0.14, vh * 0.86), k);
-          target = { x, y, s: lerp(A.s, B.s, e), c: e < 0.5 ? A.c : B.c, o: 1 };
-        }
-        break;
-      }
-      stations.forEach((s, i) => s.each && s.each(i === active ? ap : 0, i === active));
-
-      const inHero = active === 0;
-      hero.classList.toggle('ph-out', !inHero);
-      const k = reduce || inHero ? 1 : 0.2;
-      px += (target.x - px) * k; py += (target.y - py) * k; ps += (target.s - ps) * k;
-      const op = inHero ? 0 : (target.o ?? 1);
-      po += (op - po) * (reduce ? 1 : 0.2);
-      const c = target.c || ORANGE;
-      if (c !== color) { color = c; el.style.setProperty('--pc', c); light.style.setProperty('--pc', c); }
-
-      el.style.transform = `translate3d(${px}px, ${py}px, 0) scale(${(ps / 40).toFixed(3)})`;
-      el.style.opacity = po.toFixed(3);
-      light.style.transform = `translate3d(${px}px, ${py}px, 0)`;
-      light.style.opacity = (po * 0.9).toFixed(3);
-      PH.x = px; PH.y = py; PH.size = ps; PH.visible = !inHero && po > 0.3;
-
-      // le finestre si accendono quando il fotone ci passa sopra
-      wins.forEach((w) => {
-        const r = w.getBoundingClientRect();
-        const lit = PH.visible && px > r.left && px < r.right && py > r.top && py < r.bottom;
-        if (w.classList.contains('is-lit') !== lit) w.classList.toggle('is-lit', lit);
-      });
-
-      drawTrail();
-      requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
   })();
 
   /* ---------- modulo contatti → mailto ---------- */

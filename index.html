@@ -78,14 +78,18 @@
           <!-- fotone dietro l'asta -->
           <clipPath id="clip-back"><rect x="300" y="240" width="640" height="279"/></clipPath>
           <clipPath id="clip-front"><rect x="300" y="519" width="640" height="461"/></clipPath>
-          <g class="hero__ph" clip-path="url(#clip-back)">
-            <circle id="phBack" cx="801" cy="519" r="15" fill="url(#photon-grad)" filter="url(#photon-glow)" opacity=".85"/>
+          <g clip-path="url(#clip-back)">
+            <circle r="15" fill="url(#photon-grad)" filter="url(#photon-glow)" opacity=".85">
+              <animateMotion dur="6s" repeatCount="indefinite" path="M 801 519 A 159 12 0 1 1 483 519 A 159 12 0 1 1 801 519"/>
+            </circle>
           </g>
           <g class="hero__f">
             <use href="#f-path" fill="#fff5e9"/>
           </g>
-          <g class="hero__ph" clip-path="url(#clip-front)">
-            <circle id="phFront" cx="801" cy="519" r="15" fill="url(#photon-grad)" filter="url(#photon-glow)"/>
+          <g clip-path="url(#clip-front)">
+            <circle r="15" fill="url(#photon-grad)" filter="url(#photon-glow)">
+              <animateMotion dur="6s" repeatCount="indefinite" path="M 801 519 A 159 12 0 1 1 483 519 A 159 12 0 1 1 801 519"/>
+            </circle>
           </g>
         </svg>
       </div>
@@ -326,7 +330,7 @@
   </main>
 
   <footer class="footer">
-    <div class="footer__word" aria-hidden="true">foton<span class="i-wrap">ı<span class="i-dot" id="iDot"></span></span>ca<span class="flare"></span></div>
+    <div class="footer__word" aria-hidden="true">fotonica<span class="flare"></span></div>
     <div class="footer__row wrap mono">
       <span>© <span id="year">2026</span> Fotonica — agenzia di comunicazione</span>
       <nav aria-label="Social">
@@ -338,9 +342,6 @@
     </div>
   </footer>
 
-  <canvas class="photon-trail" id="photonTrail" aria-hidden="true"></canvas>
-  <div class="photon-light" id="photonLight" aria-hidden="true"></div>
-  <div class="photon" id="photon" aria-hidden="true"></div>
   <div class="cursor" id="cursor" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
