@@ -313,7 +313,9 @@
     if (reduce) frame();
   })();
 
-  /* ---------- origine: dalla Calabria al mondo ---------- */
+  /* ---------- origine: dalla Calabria al mondo, in caratteri ASCII ----------
+     La Calabria è disegnata con caratteri; scorrendo, i caratteri si staccano,
+     vorticano e si ricompongono formando il globo. */
   (() => {
     const sec = $('#origine');
     const canvas = $('#globe');
@@ -322,6 +324,7 @@
     const hudC = $('#hudCoord'), hudZ = $('#hudZoom'), hudP = $('#hudPlace'), bar = $('#originBar');
     const D = Math.PI / 180;
     const HOME = [16.42, 39.0]; // cuore della Calabria [lon, lat]
+    const LAT_W = 30;           // inclinazione del globo finale
 
     /* Contorni semplificati [lon, lat] */
     const CALABRIA = [[15.75,39.93],[15.78,39.88],[15.79,39.81],[15.82,39.68],[15.88,39.6],[15.94,39.52],[16.04,39.36],[16.07,39.13],[16.12,39.02],[16.2,38.92],[16.16,38.73],[16.0,38.72],[15.9,38.68],[15.83,38.62],[15.93,38.55],[15.9,38.43],[15.85,38.36],[15.8,38.29],[15.71,38.25],[15.63,38.22],[15.65,38.11],[15.68,38.0],[15.75,37.92],[15.9,37.92],[16.06,37.92],[16.15,38.09],[16.26,38.24],[16.3,38.27],[16.4,38.32],[16.55,38.45],[16.55,38.69],[16.62,38.82],[16.85,38.92],[17.03,38.91],[17.09,38.9],[17.13,39.08],[17.15,39.25],[17.13,39.37],[16.95,39.5],[16.8,39.6],[16.65,39.6],[16.47,39.75],[16.53,39.87],[16.61,39.98],[16.6,40.11],[16.35,40.05],[16.15,39.98],[15.95,39.98]];
@@ -354,187 +357,276 @@
     ];
     const CITIES = [['cosenza', 16.25, 39.3], ['catanzaro', 16.59, 38.91], ['reggio calabria', 15.65, 38.11], ['crotone', 17.13, 39.08], ['vibo valentia', 16.1, 38.68]];
     const SEAS = [['mar tirreno', 15.25, 39.05], ['mar ionio', 17.35, 38.45]];
-
-    const densify = (poly, maxDeg) => {
-      const out = [];
-      for (let i = 0; i < poly.length; i++) {
-        const a = poly[i], b = poly[(i + 1) % poly.length];
-        const k = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / maxDeg));
-        for (let j = 0; j < k; j++) out.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k]);
-      }
-      return out;
-    };
-    const CAL = densify(CALABRIA, 0.2);
-    // l'Italia usa gli stessi punti della Calabria, così le coste non si sdoppiano
+    const PEAKS = [['sila', 16.55, 39.32, 0.22], ['aspromonte', 15.95, 38.17, 0.15], ['serre', 16.33, 38.6, 0.12], ['pollino', 16.15, 39.9, 0.13]];
     const ia = ITALY.findIndex((q) => q[0] === 15.75 && q[1] === 39.93);
     const ib = ITALY.findIndex((q) => q[0] === 16.6 && q[1] === 40.11);
     const ce = CALABRIA.findIndex((q) => q[0] === 16.6 && q[1] === 40.11);
     const MAINLAND = [...ITALY.slice(0, ia), ...CALABRIA.slice(0, ce + 1), ...ITALY.slice(ib + 1)];
-    const ITA = [MAINLAND, SICILY, SARDINIA].map((p) => densify(p, 0.2));
-    const WLD = WORLD.map((p) => densify(p, 2));
 
-    let W = 0, H = 0, dpr = 1, running = false, spin = 0, orbA = Math.PI * 0.5, last = performance.now();
-    let R = 1, cx = 0, cy = 0, lo0 = 0, sl0 = 0, cl0 = 1;
+    /* maschere terra/mare disegnate una volta su canvas nascosti */
+    const mask = (polys, x0, y0, x1, y1, res) => {
+      const w = Math.round((x1 - x0) / res), h = Math.round((y1 - y0) / res);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'); g.fillStyle = '#fff';
+      polys.forEach((p) => {
+        g.beginPath();
+        p.forEach(([lo, la], i) => { const x = (lo - x0) / res, y = (y1 - la) / res; if (i) g.lineTo(x, y); else g.moveTo(x, y); });
+        g.closePath(); g.fill();
+      });
+      const d = g.getImageData(0, 0, w, h).data, a = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) a[i] = d[i * 4 + 3] > 127 ? 1 : 0;
+      return (lo, la) => { const x = Math.floor((lo - x0) / res), y = Math.floor((y1 - la) / res); return x >= 0 && y >= 0 && x < w && y < h ? a[y * w + x] : 0; };
+    };
+    const worldLand = mask([...WORLD, MAINLAND, SICILY, SARDINIA], -180, -90, 180, 90, 0.5);
+    const nearLand = mask([MAINLAND, SICILY], 12, 35.5, 20, 42.5, 0.01);
+    const calLand = mask([CALABRIA], 15, 37.5, 18, 40.5, 0.005);
+
+    /* proiezione ortografica: diretta e inversa */
+    const fwd = (lon, lat, R, lat0, lon0) => {
+      const la = lat * D, dl = (lon - lon0) * D, s0 = Math.sin(lat0 * D), c0 = Math.cos(lat0 * D);
+      return [R * Math.cos(la) * Math.sin(dl), -R * (c0 * Math.sin(la) - s0 * Math.cos(la) * Math.cos(dl)), s0 * Math.sin(la) + c0 * Math.cos(la) * Math.cos(dl)];
+    };
+    const inv = (X, Y, R, lat0, lon0) => {
+      const x = X / R, y = -Y / R, rho = Math.hypot(x, y);
+      if (rho > 1) return null;
+      if (rho < 1e-9) return [lon0, lat0, 1];
+      const c = Math.asin(rho), sc = Math.sin(c), cc = Math.cos(c), s0 = Math.sin(lat0 * D), c0 = Math.cos(lat0 * D);
+      const lat = Math.asin(cc * s0 + (y * sc * c0) / rho) / D;
+      const lon = ((lon0 + Math.atan2(x * sc, rho * cc * c0 - y * sc * s0) / D + 540) % 360) - 180;
+      return [lon, lat, cc];
+    };
+
+    const RAMP = ' .:-=+*#%@';
+    const GLYPHS = '01#%&@$*+=<>/\\|{}[]?!~^';
+    const rnd = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
+    const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
+    const C_GREEN = '#3dff6e', C_CAL = '#c8ffd6', C_FLY = '#f2fff5', C_ORANGE = '#ff5418', C_PAPER = '#fff5e9';
+
+    let W = 0, H = 0, dpr = 1, fs = 16, cw = 8, chh = 16, cols = 0, rows = 0, gx0 = 0, gy0 = 0;
+    let cx = 0, cy = 0, R0 = 1, Rw = 1;
+    let gridA = null, landA = [], labels = [], oceanB = [], parts = [];
+    let running = false, spin = 0, orbA = Math.PI * 0.5, last = performance.now();
     const G = (SH.globe = { cal: null, orb: null, q: 0 });
+    const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
+    const cellX = (c) => gx0 + (c + 0.5) * cw, cellY = (r) => gy0 + (r + 0.5) * chh;
 
-    const size = () => {
-      const r = canvas.getBoundingClientRect();
-      W = r.width; H = r.height; dpr = Math.min(devicePixelRatio || 1, 2);
-      canvas.width = W * dpr; canvas.height = H * dpr;
-    };
-    const P = (lon, lat) => {
-      const la = lat * D, dl = lon * D - lo0, cla = Math.cos(la), sla = Math.sin(la), cdl = Math.cos(dl);
-      return [cx + R * cla * Math.sin(dl), cy - R * (cl0 * sla - sl0 * cla * cdl), sl0 * sla + cl0 * cla * cdl];
-    };
-    const trace = (pts, closed) => {
-      ctx.beginPath();
-      let pen = false;
-      const n = closed ? pts.length + 1 : pts.length;
-      for (let i = 0; i < n; i++) {
-        const q = pts[i % pts.length], p = P(q[0], q[1]);
-        if (p[2] > 0) { if (pen) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); pen = true; } else pen = false;
+    /* scena del mondo (a una data rotazione) */
+    const worldCells = (sp) => {
+      const land = [], ocean = [];
+      const lon0 = HOME[0] - sp;
+      const r0 = Math.max(0, Math.floor((cy - Rw - gy0) / chh)), r1 = Math.min(rows - 1, Math.ceil((cy + Rw - gy0) / chh));
+      const c0 = Math.max(0, Math.floor((cx - Rw - gx0) / cw)), c1 = Math.min(cols - 1, Math.ceil((cx + Rw - gx0) / cw));
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+        const x = cellX(c), y = cellY(r), X = x - cx, Y = y - cy;
+        const p = inv(X, Y, Rw, LAT_W, lon0);
+        if (!p) continue;
+        const [lo, la, z] = p;
+        const nx = X / Rw, ny = -Y / Rw;
+        const lam = clamp(0.2 + 0.85 * (-0.45 * nx + 0.55 * ny + 0.7 * z), 0, 1);
+        if (worldLand(lo, la)) {
+          const cal = calLand(lo, la);
+          land.push({ x, y, ch: RAMP[clamp(Math.round(3 + lam * 6), 3, 9)], a: 0.4 + 0.6 * lam, k: cal ? 2 : 1 });
+        } else if ((c + r) % 2 === 0 || z < 0.18) {
+          ocean.push({ x, y, ch: z < 0.18 ? ':' : '.', a: z < 0.18 ? 0.5 : 0.1 + 0.22 * lam });
+        }
       }
+      return { land, ocean };
+    };
+
+    const setup = () => {
+      const rc = canvas.getBoundingClientRect();
+      W = rc.width; H = rc.height; dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      const desktop = W >= 900;
+      fs = desktop ? 13 : 11;
+      ctx.font = FONT();
+      cw = ctx.measureText('M').width || fs * 0.6;
+      chh = Math.round(fs * 1.18);
+      cols = Math.ceil(W / cw); rows = Math.ceil(H / chh);
+      gx0 = (W - cols * cw) / 2; gy0 = (H - rows * chh) / 2;
+      cx = desktop ? W * 0.63 : W * 0.5;
+      cy = desktop ? H * 0.5 : H * 0.6;
+      R0 = Math.min((desktop ? 0.82 : 0.52) * H / (2.3 * D), (desktop ? 0.52 : 0.86) * W / (1.6 * Math.cos(39 * D) * D));
+      Rw = Math.min(H * (desktop ? 0.36 : 0.28), W * (desktop ? 0.27 : 0.42));
+
+      /* scena A: la Calabria in caratteri */
+      gridA = new Uint8Array(cols * rows);
+      const ll = new Float32Array(cols * rows * 2);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const i = r * cols + c;
+        const p = inv(cellX(c) - cx, cellY(r) - cy, R0, HOME[1], HOME[0]);
+        if (!p) continue;
+        ll[i * 2] = p[0]; ll[i * 2 + 1] = p[1];
+        gridA[i] = calLand(p[0], p[1]) ? 2 : nearLand(p[0], p[1]) ? 1 : 0;
+      }
+      landA = [];
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const i = r * cols + c, k = gridA[i];
+        if (!k) continue;
+        const coast = (c > 0 && !gridA[i - 1]) || (c < cols - 1 && !gridA[i + 1]) || (r > 0 && !gridA[i - cols]) || (r < rows - 1 && !gridA[i + cols]);
+        let ch, a;
+        if (k === 2) {
+          const lo = ll[i * 2], la = ll[i * 2 + 1];
+          let h = 0;
+          PEAKS.forEach(([, plo, pla, pr]) => { const d2 = ((lo - plo) ** 2 + (la - pla) ** 2) / (pr * pr); h = Math.max(h, Math.exp(-d2)); });
+          ch = coast ? '@' : RAMP[clamp(Math.round(4 + h * 4.5 + hash(c, r) * 1.6), 3, 9)];
+          a = coast ? 1 : 0.6 + h * 0.4;
+        } else {
+          ch = coast ? '+' : (hash(c, r) > 0.5 ? ':' : '.');
+          a = coast ? 0.55 : 0.3;
+        }
+        landA.push({ x: cellX(c), y: cellY(r), ch, a, k });
+      }
+
+      /* etichette della Calabria */
+      labels = [];
+      CITIES.forEach(([n, lo, la]) => { const p = fwd(lo, la, R0, HOME[1], HOME[0]); labels.push({ x: cx + p[0], y: cy + p[1], t: '+ ' + n, c: C_PAPER, al: 'left' }); });
+      PEAKS.forEach(([n, lo, la]) => { const p = fwd(lo, la, R0, HOME[1], HOME[0]); labels.push({ x: cx + p[0], y: cy + p[1] - chh * 1.2, t: '^ ' + n, c: C_GREEN, al: 'center' }); });
+      SEAS.forEach(([n, lo, la]) => { const p = fwd(lo, la, R0, HOME[1], HOME[0]); labels.push({ x: cx + p[0], y: cy + p[1], t: '~ ' + n + ' ~', c: C_GREEN, al: 'center' }); });
+
+      /* scena B: il mondo, e le particelle che collegano A → B */
+      const B = worldCells(0);
+      oceanB = B.ocean;
+      const cen = (arr) => arr.reduce((m, o) => ((m.x += o.x / arr.length), (m.y += o.y / arr.length), m), { x: 0, y: 0 });
+      const ca = cen(landA), cb = cen(B.land);
+      const A2 = landA.map((o) => ({ ...o, t: Math.atan2(o.y - ca.y, o.x - ca.x) + hash(o.x, o.y) * 0.3 })).sort((m, n) => m.t - n.t);
+      const B2 = B.land.map((o) => ({ ...o, t: Math.atan2(o.y - cb.y, o.x - cb.x) + hash(o.y, o.x) * 0.3 })).sort((m, n) => m.t - n.t);
+      const n = Math.max(A2.length, B2.length);
+      const usedA = new Set(), usedB = new Set();
+      parts = [];
+      for (let k = 0; k < n; k++) {
+        const ai = Math.floor((k * A2.length) / n), bi = Math.floor((k * B2.length) / n);
+        const a = A2[ai], b = B2[bi];
+        parts.push({ ax: a.x, ay: a.y, ach: a.ch, aa: a.a, ak: a.k, bx: b.x, by: b.y, bch: b.ch, ba: b.a, bk: b.k,
+          dupA: usedA.has(ai), dupB: usedB.has(bi), d: Math.random() * 0.4, sw: (Math.random() - 0.5) * 2, g: rnd() });
+        usedA.add(ai); usedB.add(bi);
+      }
+    };
+
+    const put = (ch, x, y, color, a) => {
+      if (a <= 0.01) return;
+      if (ctx.fillStyle !== color) ctx.fillStyle = color;
+      ctx.globalAlpha = Math.min(1, a);
+      ctx.fillText(ch, x, y);
     };
 
     const draw = (now) => {
       now = now || performance.now();
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const t = now / 1000;
       const rect = sec.getBoundingClientRect();
       const q = clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
       G.q = q;
-      const desktop = W >= 900;
+      const u = clamp((q - 0.3) / 0.5, 0, 1);   // avanzamento della ricomposizione
+      const live = q >= 0.86;                   // dopo: il globo gira davvero
 
-      // inquadratura: Calabria a tutto schermo → globo intero
-      cx = desktop ? W * 0.63 : W * 0.5;
-      cy = desktop ? H * 0.5 : H * 0.6;
-      const R0 = Math.min((desktop ? 0.8 : 0.5) * H / (2.3 * D), (desktop ? 0.5 : 0.82) * W / (1.6 * Math.cos(39 * D) * D));
-      const Rw = Math.min(H * (desktop ? 0.34 : 0.27), W * (desktop ? 0.26 : 0.4));
-      const hold = smooth(0, 0.25, q);
-      const z = ease(clamp((q - 0.25) / 0.55, 0, 1));
-      const Rs = R0 * (1 - 0.15 * hold);
-      R = Rs * Math.pow(Rw / Rs, z);
-
-      // rotazione: parte dalla Calabria, poi il mondo gira
       if (!reduce) {
-        if (q > 0.86) spin += dt * 14 * smooth(0.86, 1, q);
-        else { spin = ((spin + 180) % 360 + 360) % 360 - 180; spin *= 0.9; }
+        if (q > 0.88) spin += dt * 14 * smooth(0.88, 1, q);
+        else if (q < 0.86) spin = 0;
       }
-      const lat0 = lerp(HOME[1], 30, smooth(0.55, 1, z)), lon0 = HOME[0] - spin;
-      lo0 = lon0 * D; sl0 = Math.sin(lat0 * D); cl0 = Math.cos(lat0 * D);
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      ctx.lineJoin = 'round';
+      ctx.font = FONT();
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
 
-      // reticolo: maglia che si adatta allo zoom
-      const steps = [0.25, 0.5, 1, 2, 5, 10, 15, 30];
-      const step = steps.find((s) => s * D * R >= 58) || 30;
-      const diag = Math.hypot(W, H);
-      const rho = R > diag ? Math.asin(diag / R) / D : 90;
-      const latMin = Math.max(-89.9, lat0 - rho - step), latMax = Math.min(89.9, lat0 + rho + step);
-      const lonSpan = rho >= 89 ? 180 : Math.min(180, rho / Math.max(0.15, Math.cos(Math.min(89, Math.abs(lat0) + rho) * D)) + step);
-      const small = R < Math.min(W, H) * 0.8;
-      const grid = (alpha) => {
-        ctx.strokeStyle = `rgba(61,255,110,${alpha})`;
-        for (let la = Math.ceil(latMin / step) * step; la <= latMax; la += step) {
-          const pts = []; const sub = Math.max(step / 6, lonSpan / 90);
-          for (let lo = lon0 - lonSpan; lo <= lon0 + lonSpan + 1e-6; lo += sub) pts.push([lo, la]);
-          trace(pts, false); ctx.stroke();
+      // mare della Calabria: onde di tilde
+      const seaA = 1 - smooth(0.26, 0.42, q);
+      if (seaA > 0.01) {
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          if (gridA[r * cols + c]) continue;
+          const v = Math.sin(c * 0.31 + r * 0.9 - t * 1.6) + Math.sin(c * 0.07 - r * 0.21 + t * 0.6) * 0.4;
+          if (v > 1.22) put('~', cellX(c), cellY(r), C_GREEN, 0.26 * seaA);
+          else if ((c + r * 3) % 7 === 0) put('.', cellX(c), cellY(r), C_GREEN, 0.12 * seaA);
         }
-        for (let lo = Math.ceil((lon0 - lonSpan) / step) * step; lo <= lon0 + lonSpan; lo += step) {
-          const pts = []; const sub = Math.max(step / 6, (latMax - latMin) / 90);
-          for (let la = latMin; la <= latMax + 1e-6; la += sub) pts.push([lo, la]);
-          trace(pts, false); ctx.stroke();
-        }
-      };
-      ctx.lineWidth = 1;
-      ctx.shadowColor = 'rgba(61,255,110,.7)'; ctx.shadowBlur = 0;
-      grid(small ? 0.32 : 0.22);
-
-      // bordo del pianeta
-      if (R < diag * 1.2) {
-        ctx.shadowBlur = 10; ctx.strokeStyle = 'rgba(61,255,110,.75)'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
       }
 
-      // terre
-      ctx.shadowBlur = 6; ctx.lineWidth = 1.1;
-      ctx.strokeStyle = 'rgba(61,255,110,.9)';
-      WLD.forEach((p) => { trace(p, true); ctx.stroke(); });
-      ITA.forEach((p) => { trace(p, true); ctx.stroke(); });
+      // oceano del globo
+      const ocA = smooth(0.62, 0.86, q);
+      const scene = live ? worldCells(spin) : null;
+      if (ocA > 0.01) (live ? scene.ocean : oceanB).forEach((o) => put(o.ch, o.x, o.y, C_GREEN, o.a * ocA));
 
-      // la Calabria, evidenziata
-      const zf = R / Rw;
-      trace(CAL, true);
-      ctx.fillStyle = `rgba(61,255,110,${0.05 + 0.1 * smooth(3, 30, zf)})`;
-      ctx.fill();
-      ctx.shadowBlur = 12; ctx.lineWidth = lerp(1.4, 2.2, smooth(3, 30, zf));
-      ctx.strokeStyle = '#7dffa0';
-      ctx.stroke();
-
-      // città e mari (solo da vicino)
-      const near = smooth(14, 40, zf);
-      if (near > 0.01) {
-        ctx.shadowBlur = 0;
-        ctx.font = '500 12px "Geist Mono", ui-monospace, monospace';
-        CITIES.forEach(([name, lo, la]) => {
-          const p = P(lo, la); if (p[2] <= 0) return;
-          ctx.fillStyle = `rgba(61,255,110,${near})`;
-          ctx.fillRect(p[0] - 2.5, p[1] - 2.5, 5, 5);
-          ctx.fillStyle = `rgba(255,245,233,${near * 0.8})`;
-          ctx.fillText(name, p[0] + 9, p[1] + 4);
-        });
-        ctx.font = 'italic 22px "Instrument Serif", serif';
-        SEAS.forEach(([name, lo, la]) => {
-          const p = P(lo, la); if (p[2] <= 0) return;
-          ctx.fillStyle = `rgba(61,255,110,${near * 0.55})`;
-          ctx.textAlign = 'center'; ctx.fillText(name, p[0], p[1]); ctx.textAlign = 'start';
-        });
+      // terre: particelle in volo oppure globo vivo
+      if (!live) {
+        const scramble = smooth(0.24, 0.32, q);
+        for (const p of parts) {
+          const e = ease(clamp((u - p.d) / 0.6, 0, 1));
+          if (e <= 0) {
+            if (p.dupA) continue;
+            const ch = Math.random() < scramble * 0.55 ? rnd() : p.ach;
+            put(ch, p.ax, p.ay, p.ak === 2 ? C_CAL : C_GREEN, p.aa);
+          } else if (e >= 1) {
+            if (p.dupB) continue;
+            put(p.bch, p.bx, p.by, p.bk === 2 ? C_CAL : C_GREEN, p.ba);
+          } else {
+            const dx = p.bx - p.ax, dy = p.by - p.ay, len = Math.hypot(dx, dy) || 1;
+            const off = Math.sin(Math.PI * e) * p.sw * Math.min(240, len * 0.55);
+            const x = lerp(p.ax, p.bx, e) - (dy / len) * off, y = lerp(p.ay, p.by, e) + (dx / len) * off;
+            if (Math.random() < 0.3) p.g = rnd();
+            put(p.g, x, y, C_FLY, 0.55 + 0.45 * Math.sin(Math.PI * e));
+          }
+        }
+      } else {
+        scene.land.forEach((o) => put(o.ch, o.x, o.y, o.k === 2 ? C_CAL : C_GREEN, o.a));
       }
 
-      // casa: impulso sotto il fotone
-      const h = P(HOME[0], HOME[1]);
-      const pulse = ((now / 1000) % 1.8) / 1.8;
+      // etichette (solo sulla Calabria)
+      const labA = 1 - smooth(0.2, 0.28, q);
+      if (labA > 0.01) {
+        labels.forEach((l) => { ctx.textAlign = l.al; put(l.t, l.x, l.y, l.c, 0.85 * labA); });
+        ctx.textAlign = 'center';
+      }
+
+      // casa: anello di punti che pulsa sotto il fotone
+      const hA = fwd(HOME[0], HOME[1], Rw, LAT_W, HOME[0] - spin);
+      const mixH = smooth(0.3, 0.8, q);
+      const hx = lerp(cx, cx + hA[0], mixH), hy = lerp(cy, cy + hA[1], mixH);
       const homeA = 1 - smooth(0.84, 0.95, q);
-      if (h[2] > 0 && homeA > 0.01) {
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = `rgba(255,84,24,${(1 - pulse) * homeA})`; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.arc(h[0], h[1], 10 + pulse * 40, 0, Math.PI * 2); ctx.stroke();
+      if (homeA > 0.01) {
+        const pulse = (t % 1.8) / 1.8, rr = 14 + pulse * 46, nDots = Math.max(8, Math.round((Math.PI * 2 * rr) / (cw * 1.6)));
+        for (let k = 0; k < nDots; k++) {
+          const a = (k / nDots) * Math.PI * 2;
+          put('·', hx + Math.cos(a) * rr, hy + Math.sin(a) * rr * 0.9, C_ORANGE, (1 - pulse) * homeA);
+        }
       }
-      // il canvas è sticky: la posizione reale è quella dell'elemento
       const cr = canvas.getBoundingClientRect();
-      G.cal = { x: cr.left + h[0], y: cr.top + h[1] };
+      G.cal = { x: cr.left + hx, y: cr.top + hy };
 
-      // orbita finale attorno al mondo
+      // orbita finale fatta di punti
       const oA = smooth(0.78, 0.92, q);
       const orx = Math.min(Rw * 1.38, W * 0.47), ory = Rw * 0.3, rot = -0.32;
       if (!reduce && q > 0.8) orbA += dt * 0.9;
       const ex = Math.cos(orbA) * orx, ey = Math.sin(orbA) * ory;
       const ox = cx + ex * Math.cos(rot) - ey * Math.sin(rot), oy = cy + ex * Math.sin(rot) + ey * Math.cos(rot);
-      const behind = Math.sin(orbA) < 0 && Math.hypot(ox - cx, oy - cy) < R;
-      G.orb = { x: cr.left + ox, y: cr.top + oy, behind };
+      G.orb = { x: cr.left + ox, y: cr.top + oy, behind: Math.sin(orbA) < 0 && Math.hypot(ox - cx, oy - cy) < Rw };
       if (oA > 0.01) {
-        ctx.shadowBlur = 0; ctx.lineWidth = 1;
-        ctx.strokeStyle = `rgba(255,245,233,${0.3 * oA})`;
-        ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot);
-        ctx.beginPath(); ctx.ellipse(0, 0, orx, ory, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.restore();
+        const nDots = Math.round((Math.PI * (orx + ory)) / (cw * 0.9));
+        for (let k = 0; k < nDots; k++) {
+          const a = (k / nDots) * Math.PI * 2, px = Math.cos(a) * orx, py = Math.sin(a) * ory;
+          const x = cx + px * Math.cos(rot) - py * Math.sin(rot), y = cy + px * Math.sin(rot) + py * Math.cos(rot);
+          if (Math.sin(a) < 0 && Math.hypot(x - cx, y - cy) < Rw) continue;
+          put('.', x, y, C_PAPER, 0.45 * oA);
+        }
       }
+      ctx.globalAlpha = 1;
 
       // testi e HUD
       const b = smooth(0.5, 0.68, q);
       lineB.style.opacity = b;
       lineB.style.transform = `translateY(${(1 - b) * 30}px)`;
       bar.style.width = (q * 100).toFixed(1) + '%';
-      hudP.textContent = q < 0.36 ? 'calabria' : q < 0.55 ? 'italia' : q < 0.72 ? 'mediterraneo' : 'mondo';
-      hudC.textContent = `${lat0.toFixed(2)}°n ${(((lon0 + 540) % 360) - 180).toFixed(2)}°e`;
+      hudP.textContent = q < 0.26 ? 'calabria' : q < 0.82 ? `ricomposizione ${String(Math.round(u * 100)).padStart(3, ' ')}%` : 'mondo';
+      const lat = lerp(HOME[1], LAT_W, mixH), lon = (((HOME[0] - spin) + 540) % 360) - 180;
+      hudC.textContent = `${lat.toFixed(2)}°n ${lon.toFixed(2)}°e`;
+      const zf = lerp(R0 / Rw, 1, mixH);
       hudZ.textContent = `zoom ×${zf >= 10 ? zf.toFixed(0) : zf.toFixed(1)}`;
 
       if (running) requestAnimationFrame(draw);
     };
 
-    size();
-    addEventListener('resize', () => { size(); if (!running) draw(); });
+    setup();
+    document.fonts && document.fonts.load(FONT()).then(() => { setup(); if (!running) draw(); });
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); if (!running) draw(); }, 150); });
     whenVisible(sec, (v) => { if (v && !running) { running = true; last = performance.now(); requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
     draw();
   })();
