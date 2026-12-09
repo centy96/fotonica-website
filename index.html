@@ -78,18 +78,14 @@
           <!-- fotone dietro l'asta -->
           <clipPath id="clip-back"><rect x="300" y="240" width="640" height="279"/></clipPath>
           <clipPath id="clip-front"><rect x="300" y="519" width="640" height="461"/></clipPath>
-          <g clip-path="url(#clip-back)">
-            <circle r="15" fill="url(#photon-grad)" filter="url(#photon-glow)" opacity=".85">
-              <animateMotion dur="6s" repeatCount="indefinite" path="M 801 519 A 159 12 0 1 1 483 519 A 159 12 0 1 1 801 519"/>
-            </circle>
+          <g class="hero__ph" clip-path="url(#clip-back)">
+            <circle id="phBack" cx="801" cy="519" r="15" fill="url(#photon-grad)" filter="url(#photon-glow)" opacity=".85"/>
           </g>
           <g class="hero__f">
             <use href="#f-path" fill="#fff5e9"/>
           </g>
-          <g clip-path="url(#clip-front)">
-            <circle r="15" fill="url(#photon-grad)" filter="url(#photon-glow)">
-              <animateMotion dur="6s" repeatCount="indefinite" path="M 801 519 A 159 12 0 1 1 483 519 A 159 12 0 1 1 801 519"/>
-            </circle>
+          <g class="hero__ph" clip-path="url(#clip-front)">
+            <circle id="phFront" cx="801" cy="519" r="15" fill="url(#photon-grad)" filter="url(#photon-glow)"/>
           </g>
         </svg>
       </div>
@@ -274,19 +270,37 @@
       </div>
     </section>
 
+    <!-- ORIGINE: dalla Calabria al mondo -->
+    <section class="origin" id="origine">
+      <div class="origin__sticky">
+        <canvas class="origin__map" id="globe" aria-hidden="true"></canvas>
+        <div class="origin__copy wrap">
+          <p class="label mono">[ 05 ] Da dove trasmettiamo</p>
+          <h2 class="h2 origin__title">
+            <span class="o-line">Dalla <em>Calabria</em></span>
+            <span class="o-line o-line--b">al <em>mondo.</em></span>
+          </h2>
+          <p class="origin__text">Siamo nati al Sud, tra il Tirreno e lo Ionio. Da qui facciamo partire la luce dei marchi con cui lavoriamo, ovunque debba arrivare.</p>
+        </div>
+        <div class="origin__hud mono" aria-hidden="true">
+          <span id="hudPlace">calabria</span>
+          <span id="hudCoord">39.00°n 16.45°e</span>
+          <span id="hudZoom">zoom ×1</span>
+        </div>
+        <div class="origin__progress" aria-hidden="true"><i id="originBar"></i></div>
+      </div>
+    </section>
+
     <!-- CONTATTI -->
     <section class="contact wrap" id="contatti">
-      <div class="contact__globe">
-        <canvas id="globe" aria-hidden="true"></canvas>
-        <p class="contact__coords mono">segnale in uscita da: Italia<br>raggio d'azione: ovunque</p>
-      </div>
-
-      <div class="contact__main">
-        <p class="label mono">[ 05 ] Contatti</p>
+      <div class="contact__intro">
+        <p class="label mono">[ 06 ] Contatti</p>
         <h2 class="h2">Accendiamo<br>qualcosa <em>insieme?</em></h2>
         <a class="contact__mail" href="mailto:ciao@fotonica.it">ciao@fotonica.it</a>
+        <p class="contact__coords mono">base: Calabria, Italia<br>raggio d'azione: ovunque</p>
+      </div>
 
-        <form class="win form" id="contactForm" novalidate>
+      <form class="win form" id="contactForm" novalidate>
           <div class="win__bar"><span class="win__name mono">nuovo_messaggio.txt</span><span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span></div>
           <div class="form__body">
             <label class="field"><span class="mono">nome</span><input name="nome" autocomplete="name" required placeholder="Come ti chiami"></label>
@@ -306,14 +320,13 @@
               <button class="btn" type="submit">Invia <span aria-hidden="true">→</span></button>
             </div>
           </div>
-        </form>
-      </div>
+      </form>
     </section>
 
   </main>
 
   <footer class="footer">
-    <div class="footer__word" aria-hidden="true">fotonica<span class="flare"></span></div>
+    <div class="footer__word" aria-hidden="true">foton<span class="i-wrap">ı<span class="i-dot" id="iDot"></span></span>ca<span class="flare"></span></div>
     <div class="footer__row wrap mono">
       <span>© <span id="year">2026</span> Fotonica — agenzia di comunicazione</span>
       <nav aria-label="Social">
@@ -325,6 +338,9 @@
     </div>
   </footer>
 
+  <canvas class="photon-trail" id="photonTrail" aria-hidden="true"></canvas>
+  <div class="photon-light" id="photonLight" aria-hidden="true"></div>
+  <div class="photon" id="photon" aria-hidden="true"></div>
   <div class="cursor" id="cursor" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
