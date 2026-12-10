@@ -273,43 +273,31 @@
 
     <!-- IDEE: radar -->
     <section class="ideas wrap" id="idee">
-      <div class="ideas__screen reveal" id="ideasScreen">
+      <h2 class="sr-only">[ 04 ] Ricerca idee — Il radar delle idee</h2>
+      <div class="ideas__scope reveal">
         <canvas class="radar" id="radar" aria-hidden="true"></canvas>
-
-        <div class="ideas__overlay">
-          <p class="label mono">[ 04 ] Ricerca idee</p>
-          <h2 class="h2 ideas__title">Il radar <br>delle <em>idee.</em></h2>
-          <p class="ideas__lead">Prima di creare, cerchiamo. Scansioniamo mercato, pubblico e concorrenza finché un segnale non si accende. Scrivi un tema e guarda cosa intercetta il radar.</p>
-
-          <form class="ideas__form" id="ideasForm" autocomplete="off">
-            <label class="sr-only" for="ideasInput">Su cosa cerchiamo idee?</label>
-            <span class="ideas__prompt mono" aria-hidden="true">&gt;</span>
-            <input id="ideasInput" name="tema" maxlength="40" placeholder="es. una cantina, un festival, un'app">
-            <button class="ideas__go mono" type="submit">scansiona</button>
-          </form>
-          <div class="ideas__chips mono" id="ideasChips">
-            <button type="button" data-t="ristorante">ristorante</button>
-            <button type="button" data-t="festival">festival</button>
-            <button type="button" data-t="moda">moda</button>
-            <button type="button" data-t="turismo">turismo</button>
-            <button type="button" data-t="startup">startup</button>
-          </div>
-        </div>
-
-        <div class="ideas__spacer" aria-hidden="true"></div>
-        <div class="radar__hud mono" aria-hidden="true"><span id="radarBearing">rlv 000°</span><span id="radarCount">segnali 00</span></div>
       </div>
 
-      <div class="ideas__log win">
-        <div class="win__bar"><span class="win__name mono" id="ideasTitle">registro_segnali.log</span><span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span></div>
-        <div class="ideas__logBody">
-          <ol class="ideas__list mono" id="ideasList" aria-live="polite"></ol>
-          <div class="ideas__pick" id="ideasPick">
-            <p class="mono">bersaglio agganciato</p>
-            <p class="ideas__pickText" id="ideasPickText">Nessuno, per ora. Tocca un segnale sul radar.</p>
-            <a class="btn" href="#contatti" id="ideasUse" hidden>Usa questa idea <span aria-hidden="true">→</span></a>
-          </div>
+      <div class="ideas__console mono">
+        <form class="ideas__form" id="ideasForm" autocomplete="off">
+          <label class="sr-only" for="ideasInput">Su cosa cerchiamo idee?</label>
+          <span class="ideas__prompt" aria-hidden="true">&gt;</span>
+          <input id="ideasInput" name="tema" maxlength="40" placeholder="su cosa cerchiamo? es. una cantina">
+          <button class="ideas__go" type="submit">scansiona ↵</button>
+        </form>
+        <p class="ideas__chips" id="ideasChips">
+          <button type="button" data-t="ristorante">ristorante</button>
+          <button type="button" data-t="festival">festival</button>
+          <button type="button" data-t="moda">moda</button>
+          <button type="button" data-t="turismo">turismo</button>
+          <button type="button" data-t="startup">startup</button>
+        </p>
+        <div class="ideas__pick is-idle" id="ideasPick" aria-live="polite">
+          <p class="ideas__pickLabel" id="ideasPickLabel">tocca un segnale sul radar per agganciarlo</p>
+          <p class="ideas__pickText" id="ideasPickText"></p>
+          <a class="ideas__use" href="#contatti" id="ideasUse" hidden>usa questa idea →</a>
         </div>
+        <ol class="sr-only" id="ideasList" aria-live="polite"></ol>
       </div>
     </section>
 
