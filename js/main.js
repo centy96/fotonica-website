@@ -29,26 +29,35 @@
   } else {
     sessionStorage.setItem('fotonica-boot', '1');
     body.classList.add('is-booting');
-    const lines = ['FOTONICA OS v1.0', '', '> calibrazione lenti ........ ok', '> carico fotoni ............. ok', '> messa a fuoco ............. ok', '> accendo la luce_'];
-    const screen = $('#bootScreen');
-    let li = 0, ci = 0, done = false, timer;
+    const now = new Date();
+    const hm = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Rome' });
+    const dm = new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Europe/Rome' });
+    $('#bootStamp').textContent = `${hm.format(now)} | ${dm.format(now).replace('.', '')}`;
+    $('#bootYear').textContent = '#' + now.getFullYear();
+    const tube = $('#tube'), out = $('#bootText'), load = $('#bootLoad'), fill = $('#bootBar');
+    const msg = 'Nuova luce in arrivo...';
+    const STEPS = [8, 8, 17, 25, 25, 42, 58, 66, 66, 83, 92, 100]; // avanzamento a blocchi, irregolare
+    let done = false, timer;
     const finish = () => {
       if (done) return;
       done = true; clearTimeout(timer);
       boot.classList.add('is-done');
       body.classList.remove('is-booting');
       ready();
-      setTimeout(() => (boot.hidden = true), 700);
+      setTimeout(() => (boot.hidden = true), 600);
     };
-    const type = () => {
-      if (li >= lines.length) { timer = setTimeout(finish, 380); return; }
-      const line = lines[li];
-      if (ci <= line.length) {
-        screen.textContent = lines.slice(0, li).join('\n') + (li ? '\n' : '') + line.slice(0, ci);
-        ci += 2; timer = setTimeout(type, 12);
-      } else { li++; ci = 0; timer = setTimeout(type, 90); }
+    const powerOff = () => { tube.classList.add('is-off'); timer = setTimeout(finish, 520); };
+    const bar = (k) => {
+      if (k >= STEPS.length) { timer = setTimeout(powerOff, 380); return; }
+      fill.style.width = STEPS[k] + '%';
+      timer = setTimeout(() => bar(k + 1), 95 + Math.random() * 90);
     };
-    type();
+    const type = (i) => {
+      out.textContent = msg.slice(0, i);
+      if (i < msg.length) timer = setTimeout(() => type(i + 1), msg[i] === ' ' ? 90 : 48 + Math.random() * 30);
+      else timer = setTimeout(() => { load.classList.add('is-on'); timer = setTimeout(() => bar(0), 250); }, 260);
+    };
+    timer = setTimeout(() => type(1), 350);
     boot.addEventListener('click', finish);
     addEventListener('keydown', finish, { once: true });
   }

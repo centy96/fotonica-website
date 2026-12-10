@@ -37,7 +37,19 @@
 
   <!-- Sequenza di avvio -->
   <div class="boot" id="boot" aria-hidden="true">
-    <pre class="boot__screen" id="bootScreen"></pre>
+    <div class="tube" id="tube">
+      <svg class="tube__frame" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M3 3.4 Q50 1.6 97 3.4 Q98.8 50 97 96.6 Q50 98.4 3 96.6 Q1.2 50 3 3.4 Z"/></svg>
+      <div class="tube__in">
+        <p class="tube__stamp" id="bootStamp">00:00:00 | 01 gen 2026</p>
+        <p class="tube__title"><span id="bootText"></span><i class="tube__cursor"></i></p>
+        <div class="tube__load" id="bootLoad">
+          <p class="tube__label">elaborazione<span class="tube__dots"></span></p>
+          <div class="tube__bar"><i id="bootBar"></i></div>
+          <p class="tube__scale"><span>0%</span><span>100%</span></p>
+        </div>
+        <p class="tube__foot"><span>//fotonica.it</span><span id="bootYear">#2026</span></p>
+      </div>
+    </div>
     <span class="boot__skip">clic o tasto per saltare</span>
   </div>
 
