@@ -210,6 +210,259 @@
   };
   whenVisible($('#term'), (v) => { if (v) startTyping(); }, '0px 0px -25% 0px');
 
+  /* ---------- idee: radar che intercetta le idee ---------- */
+  (() => {
+    const canvas = $('#radar');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const list = $('#ideasList'), title = $('#ideasTitle'), form = $('#ideasForm'), input = $('#ideasInput');
+    const pick = $('#ideasPick'), pickText = $('#ideasPickText'), use = $('#ideasUse');
+    const hudB = $('#radarBearing'), hudN = $('#radarCount');
+    const TAU = Math.PI * 2, TRAIL = 1.25, PERIOD = 4.2;
+
+    const THEMES = [
+      { k: /ristor|cibo|cucin|pizz|\bbar\b|vino|cantin|forno|pastic|food|olio|caff|trattor|osteri/, ideas: [
+        'Un menù raccontato dai produttori, uno per piatto', 'La cena al buio: si sceglie solo dal profumo',
+        'Ricette di famiglia in cambio di un tavolo', 'Una cartolina dal campo per ogni ordine a casa',
+        'Lo chef risponde ai commenti, ai fornelli', 'Il piatto che cambia con la luna',
+        'Il pranzo del martedì, in abbonamento per sempre', 'Le mani dietro il banco, in bianco e nero'] },
+      { k: /event|festival|concert|fiera|mostra|music|teatro|sagra|cinema/, ideas: [
+        'Un biglietto che si sblocca solo al tramonto', 'La line-up svelata una lettera al giorno',
+        'Una radio pirata di quartiere, la settimana prima', 'Il backstage in diretta da una sola telecamera fissa',
+        'Sette luoghi, sette indizi: la mappa segreta', 'Il pubblico sceglie l’ultima canzone',
+        'Una cassetta ricordo con i suoni della serata', 'I volontari come volti della campagna'] },
+      { k: /moda|abbigl|vestit|negozi|scarp|gioiell|borse?\b|sartor|boutique/, ideas: [
+        'Una collezione presentata dai nonni del paese', 'Il cartellino racconta chi ha cucito il capo',
+        'Un camerino che diventa set fotografico', 'Un drop a sorpresa, annunciato solo via SMS',
+        'Gli scarti di tessuto diventano un’edizione limitata', 'Un lookbook girato nel posto più improbabile',
+        'Riparazioni gratuite a vita, raccontate in pubblico', 'Il capo più venduto, smontato pezzo per pezzo'] },
+      { k: /turis|hotel|b&b|viagg|borgo|mare|spiagg|montagn|agritur|villagg|vacanz/, ideas: [
+        'Cartoline scritte dagli abitanti, per chi prenota', 'Un itinerario disegnato da un bambino del posto',
+        'Il soggiorno lento: niente Wi-Fi, una lettera al giorno', 'La finestra più bella del paese, in diretta',
+        'Un profumo che sa di quel posto, da portare a casa', 'La vita fuori stagione, raccontata in alta stagione',
+        'Guide improvvisate: il barbiere, il pescatore, la sarta', 'Una mappa dei rumori del borgo'] },
+      { k: /\bapp\b|startup|software|tech|digital|piattaform|saas|\bai\b|intelligenz|web/, ideas: [
+        'Il changelog scritto come un diario di bordo', 'Una pagina 404 che vale la pena trovare',
+        'Il prodotto spiegato a una nonna, in un minuto', 'I beta tester come personaggi di una serie',
+        'La roadmap pubblica, votata dagli utenti', 'Un manifesto su carta per un prodotto digitale',
+        'L’onboarding come un videogioco a livelli', 'Il fondatore risponde dal vivo ogni venerdì'] },
+    ];
+    const BRAND = [
+      'Una docuserie da 60 secondi dietro le quinte', 'Le persone del marchio, ritratte una a una',
+      'Il marchio in sette parole, una al giorno', 'Una collaborazione inattesa con un artigiano locale',
+      'Un podcast breve con le domande che nessuno fa', 'Una notte sola, solo su invito',
+      'Le recensioni vere, lette ad alta voce'];
+    const GENERIC = [
+      'Una docuserie da 60 secondi dentro «{t}»', 'Le persone di «{t}», ritratte una a una',
+      'Sette parole per «{t}», una al giorno', 'Una collaborazione inattesa: «{t}» × un artigiano locale',
+      'Un podcast breve: le domande che nessuno fa su «{t}»', 'Una notte sola, solo su invito, nel mondo di «{t}»',
+      'Le recensioni vere su «{t}», lette ad alta voce', 'Un archivio vivo: «{t}» visto da chi lo vive',
+      'Una mappa illustrata di «{t}» da regalare', 'Un filtro che porta «{t}» sul telefono di tutti'];
+    const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const ideasFor = (t) => {
+      if (!t) return shuffle(BRAND);
+      const th = THEMES.find((x) => x.k.test(t.toLowerCase()));
+      if (th) return shuffle(th.ideas).slice(0, 7);
+      return shuffle(GENERIC).slice(0, 7).map((s) => s.replace('{t}', t));
+    };
+
+    let S = 0, dpr = 1, c = 0, R = 0, base = null, clutter = null;
+    let sweep = -Math.PI / 2, last = performance.now(), boost = 0, running = false;
+    let blips = [], found = 0, hover = null, sel = null, theme = 'il tuo marchio';
+
+    const setup = () => {
+      S = canvas.getBoundingClientRect().width; dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = canvas.height = Math.round(S * dpr);
+      c = S / 2; R = S * 0.42;
+      const off = (draw) => { const o = document.createElement('canvas'); o.width = o.height = canvas.width; const g = o.getContext('2d'); g.scale(dpr, dpr); draw(g); return o; };
+      base = off((g) => {
+        const bg = g.createRadialGradient(c, c, 0, c, c, S * 0.72);
+        bg.addColorStop(0, '#06150b'); bg.addColorStop(1, '#010402');
+        g.fillStyle = bg; g.fillRect(0, 0, S, S);
+        g.strokeStyle = 'rgba(61,255,110,.075)'; g.lineWidth = 1;
+        const step = S / 16;
+        for (let x = step / 2; x < S; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, S); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(S, x); g.stroke(); }
+        g.strokeStyle = 'rgba(61,255,110,.4)';
+        [0.25, 0.5, 0.75].forEach((k) => { g.beginPath(); g.arc(c, c, R * k, 0, TAU); g.stroke(); });
+        g.lineWidth = 1.5; g.strokeStyle = 'rgba(61,255,110,.65)';
+        g.beginPath(); g.arc(c, c, R, 0, TAU); g.stroke();
+        g.lineWidth = 1; g.strokeStyle = 'rgba(61,255,110,.32)';
+        for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + (k * Math.PI) / 2; g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.cos(a) * R, c + Math.sin(a) * R); g.stroke(); }
+        g.strokeStyle = 'rgba(61,255,110,.14)';
+        g.beginPath(); g.moveTo(c - R, c); g.lineTo(c + R, c); g.moveTo(c, c - R); g.lineTo(c, c + R); g.stroke();
+        g.strokeStyle = 'rgba(61,255,110,.6)';
+        for (let d = 0; d < 360; d += 2) {
+          const a = (d * Math.PI) / 180, len = d % 10 === 0 ? S * 0.022 : S * 0.009;
+          g.beginPath(); g.moveTo(c + Math.cos(a) * R, c + Math.sin(a) * R); g.lineTo(c + Math.cos(a) * (R + len), c + Math.sin(a) * (R + len)); g.stroke();
+        }
+        g.fillStyle = 'rgba(61,255,110,.6)'; g.font = `${Math.max(9, S * 0.017)}px "Geist Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        for (let d = 0; d < 360; d += 30) { const a = ((d - 90) * Math.PI) / 180; g.fillText(String(d).padStart(3, '0'), c + Math.cos(a) * R * 1.1, c + Math.sin(a) * R * 1.1); }
+      });
+      // "rumore" del terreno: nuvole verdi che il fascio rivela
+      let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      clutter = off((g) => {
+        g.save(); g.beginPath(); g.arc(c, c, R, 0, TAU); g.clip();
+        for (let i = 0; i < 26; i++) {
+          const a = rnd() * TAU, d = Math.sqrt(rnd()) * R * 0.95, x = c + Math.cos(a) * d, y = c + Math.sin(a) * d;
+          for (let j = 0; j < 14; j++) {
+            const px = x + (rnd() - 0.5) * R * 0.32, py = y + (rnd() - 0.5) * R * 0.32, r = R * (0.02 + rnd() * 0.07);
+            const gr = g.createRadialGradient(px, py, 0, px, py, r);
+            gr.addColorStop(0, `rgba(80,255,120,${0.05 + rnd() * 0.1})`); gr.addColorStop(1, 'rgba(80,255,120,0)');
+            g.fillStyle = gr; g.beginPath(); g.arc(px, py, r, 0, TAU); g.fill();
+          }
+        }
+        g.restore();
+      });
+    };
+
+    const place = (texts) => {
+      const n = texts.length, offs = Math.random() * TAU;
+      return texts.map((text, i) => ({
+        text, n: i + 1,
+        ang: offs + (i / n) * TAU + (Math.random() - 0.5) * (TAU / n) * 0.6,
+        r: 0.3 + Math.random() * 0.6, hit: -99, found: false, born: performance.now() / 1000,
+      }));
+    };
+    const pos = (b) => [c + Math.cos(b.ang) * b.r * R, c + Math.sin(b.ang) * b.r * R];
+    const short = (s, m) => (s.length > m ? s.slice(0, m - 1).trimEnd() + '…' : s);
+    const bearing = (a) => Math.round(((((a + Math.PI / 2) * 180) / Math.PI) % 360 + 360) % 360);
+
+    const renderList = () => {
+      const fb = blips.filter((b) => b.found).sort((a, b) => a.order - b.order);
+      list.innerHTML = '';
+      if (!fb.length) { list.innerHTML = '<li class="is-empty">&gt; in ascolto…</li>'; return; }
+      fb.forEach((b) => {
+        const li = document.createElement('li'), bt = document.createElement('button');
+        bt.type = 'button'; bt.className = b === sel ? 'is-on' : '';
+        bt.innerHTML = `<b>S-${String(b.n).padStart(2, '0')} · ${String(bearing(b.ang)).padStart(3, '0')}°</b><span></span>`;
+        bt.querySelector('span').textContent = b.text;
+        bt.addEventListener('click', () => select(b));
+        li.appendChild(bt); list.appendChild(li);
+      });
+    };
+    const select = (b) => {
+      sel = b; pick.hidden = !b;
+      if (b) pickText.textContent = b.text;
+      renderList(); if (!running) draw();
+    };
+    use.addEventListener('click', () => {
+      const ta = $('#contactForm textarea');
+      if (sel && ta) { ta.value = `Ho visto questa idea sul vostro radar: "${sel.text}" (tema: ${theme}). Parliamone!`; ta.removeAttribute('aria-invalid'); }
+    });
+
+    const scan = (t) => {
+      theme = t || 'il tuo marchio';
+      blips = place(ideasFor(t)); found = 0; sel = null; pick.hidden = true;
+      if (reduce) blips.forEach((b, i) => { b.found = true; b.order = i; b.hit = performance.now() / 1000; found++; });
+      title.textContent = `scansione: ${short(theme, 26)}`;
+      boost = 1; renderList(); if (!running) draw();
+    };
+    form.addEventListener('submit', (e) => { e.preventDefault(); const v = input.value.trim(); $$('#ideasChips button').forEach((x) => x.classList.remove('is-on')); if (v) scan(v); });
+    $$('#ideasChips button').forEach((b) => b.addEventListener('click', () => {
+      $$('#ideasChips button').forEach((x) => x.classList.toggle('is-on', x === b));
+      input.value = b.dataset.t; scan(b.dataset.t);
+    }));
+
+    const pointAt = (e) => {
+      const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      let best = null, bd = 26;
+      blips.forEach((b) => { if (!b.found) return; const [bx, by] = pos(b), d = Math.hypot(bx - x, by - y); if (d < bd) { bd = d; best = b; } });
+      return best;
+    };
+    canvas.addEventListener('pointermove', (e) => { hover = pointAt(e); canvas.style.cursor = hover ? 'pointer' : 'crosshair'; if (!running) draw(); });
+    canvas.addEventListener('pointerleave', () => { hover = null; if (!running) draw(); });
+    canvas.addEventListener('click', (e) => { const b = pointAt(e); if (b) select(b); });
+
+    const brackets = (x, y, s, col) => {
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
+        ctx.beginPath(); ctx.moveTo(x + sx * s, y + sy * (s - 6)); ctx.lineTo(x + sx * s, y + sy * s); ctx.lineTo(x + sx * (s - 6), y + sy * s); ctx.stroke();
+      });
+    };
+
+    const draw = (now) => {
+      now = now || performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const t = now / 1000;
+      const prev = sweep;
+      if (!reduce) { sweep += dt * (TAU / PERIOD) * (1 + boost * 2.2); boost = Math.max(0, boost - dt * 0.6); }
+      // il fascio passa sopra un segnale → si accende
+      blips.forEach((b) => {
+        const d0 = (((b.ang - prev) % TAU) + TAU) % TAU, step = sweep - prev;
+        if (step > 0 && d0 <= step) {
+          b.hit = t;
+          if (!b.found) { b.found = true; b.order = found++; renderList(); }
+        }
+      });
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, S, S);
+      ctx.drawImage(base, 0, 0, S, S);
+      ctx.globalAlpha = 0.22; ctx.drawImage(clutter, 0, 0, S, S); ctx.globalAlpha = 1;
+
+      // scia del fascio (persistenza dei fosfori)
+      if (!reduce) {
+        const N = 40;
+        for (let i = 0; i < N; i++) {
+          const a1 = sweep - (i / N) * TRAIL, a0 = sweep - ((i + 1) / N) * TRAIL;
+          ctx.fillStyle = `rgba(61,255,110,${0.34 * (1 - i / N) ** 2.2})`;
+          ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, R, a0, a1 + 0.004); ctx.closePath(); ctx.fill();
+        }
+        ctx.save(); ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, R, sweep - TRAIL * 0.6, sweep); ctx.closePath(); ctx.clip();
+        ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(clutter, 0, 0, S, S); ctx.drawImage(clutter, 0, 0, S, S);
+        ctx.restore();
+        ctx.save(); ctx.shadowColor = 'rgba(120,255,160,.9)'; ctx.shadowBlur = 12;
+        ctx.strokeStyle = 'rgba(190,255,205,.95)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c + Math.cos(sweep) * R, c + Math.sin(sweep) * R); ctx.stroke(); ctx.restore();
+      }
+      ctx.fillStyle = '#b8ffc9'; ctx.beginPath(); ctx.arc(c, c, 3, 0, TAU); ctx.fill();
+
+      // segnali
+      const fs = Math.max(10, S * 0.019);
+      ctx.font = `${fs}px "Geist Mono", monospace`; ctx.textBaseline = 'middle';
+      blips.forEach((b) => {
+        if (!b.found) return;
+        const [x, y] = pos(b), age = t - b.hit;
+        const on = b === sel, hv = b === hover;
+        const k = Math.max(0.22, Math.exp(-age / 1.9));
+        const col = on ? '255,84,24' : '120,255,150';
+        const gr = ctx.createRadialGradient(x, y, 0, x, y, 16);
+        gr.addColorStop(0, `rgba(${col},${0.9 * k})`); gr.addColorStop(1, `rgba(${col},0)`);
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, 16, 0, TAU); ctx.fill();
+        ctx.fillStyle = on ? '#ff7a2e' : `rgba(220,255,228,${0.5 + 0.5 * k})`;
+        ctx.beginPath(); ctx.arc(x, y, on || hv ? 4 : 3, 0, TAU); ctx.fill();
+        if (age < 0.9) { ctx.strokeStyle = `rgba(${col},${1 - age / 0.9})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 5 + age * 34, 0, TAU); ctx.stroke(); }
+        const left = x > c + R * 0.35;
+        ctx.textAlign = left ? 'right' : 'left';
+        const lx = x + (left ? -12 : 12);
+        if (on || hv) {
+          if (on) brackets(x, y, 14, '#ff5418');
+          const txt = short(b.text, S < 420 ? 24 : 36), w = ctx.measureText(txt).width;
+          const bx = left ? lx - w - 6 : lx - 6;
+          ctx.fillStyle = 'rgba(2,8,4,.85)'; ctx.fillRect(bx, y - fs * 0.9, w + 12, fs * 1.8);
+          ctx.strokeStyle = on ? 'rgba(255,84,24,.7)' : 'rgba(61,255,110,.5)'; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, y - fs * 0.9 + 0.5, w + 11, fs * 1.8 - 1);
+          ctx.fillStyle = on ? '#ffb08a' : '#dfffe6'; ctx.fillText(txt, lx, y);
+        } else {
+          ctx.fillStyle = `rgba(61,255,110,${0.35 + 0.6 * k})`;
+          ctx.fillText('S-' + String(b.n).padStart(2, '0'), lx, y);
+        }
+      });
+
+      hudB.textContent = `rlv ${String(bearing(sweep)).padStart(3, '0')}°`;
+      hudN.textContent = `segnali ${String(found).padStart(2, '0')}/${String(blips.length).padStart(2, '0')}`;
+      if (running) requestAnimationFrame(draw);
+    };
+
+    setup(); scan();
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); if (!running) draw(); }, 150); });
+    document.fonts && document.fonts.ready.then(() => { setup(); if (!running) draw(); });
+    whenVisible($('#idee'), (v) => {
+      if (v && !running && !reduce) { running = true; last = performance.now(); requestAnimationFrame(draw); }
+      else if (!v) running = false;
+      if (reduce) draw();
+    });
+  })();
+
   /* ---------- studio: sciame di cursori che forma la f ---------- */
   (() => {
     const canvas = $('#swarm');

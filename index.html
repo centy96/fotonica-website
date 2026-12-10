@@ -67,8 +67,9 @@
       <a href="#servizi"><span class="mono">01</span> Servizi</a>
       <a href="#lavori"><span class="mono">02</span> Lavori</a>
       <a href="#metodo"><span class="mono">03</span> Metodo</a>
-      <a href="#studio"><span class="mono">04</span> Studio</a>
-      <a href="#contatti"><span class="mono">05</span> Contatti</a>
+      <a href="#idee"><span class="mono">04</span> Idee</a>
+      <a href="#studio"><span class="mono">05</span> Studio</a>
+      <a href="#contatti"><span class="mono">06</span> Contatti</a>
     </nav>
     <div class="nav__status mono" aria-hidden="true"><i class="led"></i> <span id="clock">--:--:--</span></div>
     <button class="nav__toggle" id="navToggle" aria-expanded="false" aria-controls="navLinks">
@@ -270,11 +271,54 @@
       </div>
     </section>
 
+    <!-- IDEE: radar -->
+    <section class="ideas wrap" id="idee">
+      <header class="section-head">
+        <p class="label mono">[ 04 ] Ricerca idee</p>
+        <h2 class="h2">Il radar delle <em>idee.</em></h2>
+      </header>
+
+      <div class="ideas__grid">
+        <div class="ideas__scope reveal">
+          <canvas class="radar" id="radar" aria-hidden="true"></canvas>
+          <div class="radar__hud mono" aria-hidden="true"><span id="radarBearing">rlv 000°</span><span id="radarCount">segnali 00</span></div>
+        </div>
+
+        <div class="ideas__panel">
+          <p class="ideas__lead">Prima di creare, cerchiamo. Scansioniamo mercato, pubblico e concorrenza finché un segnale non si accende. Prova tu: scrivi un tema e guarda cosa intercetta il radar.</p>
+
+          <form class="ideas__form" id="ideasForm" autocomplete="off">
+            <label class="sr-only" for="ideasInput">Su cosa cerchiamo idee?</label>
+            <span class="ideas__prompt mono" aria-hidden="true">&gt;</span>
+            <input id="ideasInput" name="tema" maxlength="40" placeholder="es. una cantina, un festival, un'app">
+            <button class="ideas__go mono" type="submit">scansiona</button>
+          </form>
+          <div class="ideas__chips mono" id="ideasChips">
+            <button type="button" data-t="ristorante">ristorante</button>
+            <button type="button" data-t="festival">festival</button>
+            <button type="button" data-t="moda">moda</button>
+            <button type="button" data-t="turismo">turismo</button>
+            <button type="button" data-t="startup">startup</button>
+          </div>
+
+          <div class="ideas__log win">
+            <div class="win__bar"><span class="win__name mono" id="ideasTitle">registro_segnali.log</span><span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span></div>
+            <ol class="ideas__list mono" id="ideasList" aria-live="polite"></ol>
+            <div class="ideas__pick" id="ideasPick" hidden>
+              <p class="mono">bersaglio agganciato</p>
+              <p class="ideas__pickText" id="ideasPickText"></p>
+              <a class="btn" href="#contatti" id="ideasUse">Usa questa idea <span aria-hidden="true">→</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- STUDIO -->
     <section class="studio" id="studio">
       <canvas class="studio__swarm" id="swarm" aria-hidden="true"></canvas>
       <div class="studio__copy wrap">
-        <p class="label mono">[ 04 ] Studio</p>
+        <p class="label mono">[ 05 ] Studio</p>
         <h2 class="h2">Tanti punti,<br>una <em>direzione.</em></h2>
         <p>Siamo un collettivo di strateghi, designer, creator e sviluppatori. Ognuno di noi è un punto; insieme diventiamo una forma riconoscibile. Lavoriamo con aziende, istituzioni e progetti indipendenti che hanno qualcosa da dire.</p>
         <ul class="studio__values mono">
@@ -291,7 +335,7 @@
       <div class="origin__sticky">
         <canvas class="origin__map" id="globe" aria-hidden="true"></canvas>
         <div class="origin__copy wrap">
-          <p class="label mono">[ 05 ] Da dove trasmettiamo</p>
+          <p class="label mono">[ 06 ] Da dove trasmettiamo</p>
           <h2 class="h2 origin__title">
             <span class="o-line">Dalla <em>Calabria</em></span>
             <span class="o-line o-line--b">al <em>mondo.</em></span>
@@ -310,7 +354,7 @@
     <!-- CONTATTI -->
     <section class="contact wrap" id="contatti">
       <div class="contact__intro">
-        <p class="label mono">[ 06 ] Contatti</p>
+        <p class="label mono">[ 07 ] Contatti</p>
         <h2 class="h2">Accendiamo<br>qualcosa <em>insieme?</em></h2>
         <a class="contact__mail" href="mailto:ciao@fotonica.it">ciao@fotonica.it</a>
         <p class="contact__coords mono">base: Calabria, Italia<br>raggio d'azione: ovunque</p>
