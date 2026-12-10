@@ -141,10 +141,9 @@
   /* ---------- hero: la f fatta di particelle, in ciclo ----------
      disco di accrescimento → sfera che respira → la f a punti → si dissolve → di nuovo. */
   (() => {
-    if (reduce) return;
     const cv = document.createElement('canvas');
     cv.className = 'hero__dust'; cv.setAttribute('aria-hidden', 'true');
-    hero.prepend(cv); hero.classList.add('has-intro');
+    hero.prepend(cv);
     const g = cv.getContext('2d');
     const TAU = Math.PI * 2;
     const N = matchMedia('(max-width: 899px)').matches ? 3200 : 6400;
@@ -196,11 +195,10 @@
     }
 
     const draw = (now) => {
-      if (!running) return;
-      requestAnimationFrame(draw);
-      if (!body.classList.contains('is-ready')) return;
+      // con movimento ridotto: la f a punti, ferma
+      if (!reduce) { if (!running) return; requestAnimationFrame(draw); if (!body.classList.contains('is-ready')) return; }
       if (!t0) t0 = now;
-      const TT = (now - t0) / 1000, T = TT % CYCLE;
+      const TT = reduce ? 6 : (now - t0) / 1000, T = TT % CYCLE;
       const sc = clamp(scrollY / (H * 0.8), 0, 1), es = ease(sc);
       const w1 = ease(clamp((T - 1.6) / 1.2, 0, 1));          // disco → sfera
       const fadeIn = clamp(T / 0.7, 0, 1);
@@ -311,7 +309,8 @@
     };
 
     setup();
-    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(setup, 150); });
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); if (reduce) draw(performance.now()); }, 150); });
+    if (reduce) { draw(performance.now()); return; }
     whenVisible(hero, (v) => { if (v && !running) { running = true; requestAnimationFrame(draw); } else if (!v) running = false; });
   })();
 

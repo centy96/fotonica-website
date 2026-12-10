@@ -254,7 +254,7 @@ button { font: inherit; color: inherit; }
 }
 .hero__mark svg { width: 100%; height: 100%; overflow: visible; }
 .hero__mark { position: relative; z-index: 1; }
-.hero.has-intro .hero__mark { opacity: 0 !important; } /* la f resta solo a punti */
+.hero__mark svg { visibility: hidden; } /* la f piena non si vede mai: resta solo quella a punti; il box tiene il posto */
 .hero__dust { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .hero__f {
   filter:
