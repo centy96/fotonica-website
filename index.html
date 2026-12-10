@@ -273,19 +273,13 @@
 
     <!-- IDEE: radar -->
     <section class="ideas wrap" id="idee">
-      <header class="section-head">
-        <p class="label mono">[ 04 ] Ricerca idee</p>
-        <h2 class="h2">Il radar delle <em>idee.</em></h2>
-      </header>
+      <div class="ideas__screen reveal" id="ideasScreen">
+        <canvas class="radar" id="radar" aria-hidden="true"></canvas>
 
-      <div class="ideas__grid">
-        <div class="ideas__scope reveal">
-          <canvas class="radar" id="radar" aria-hidden="true"></canvas>
-          <div class="radar__hud mono" aria-hidden="true"><span id="radarBearing">rlv 000°</span><span id="radarCount">segnali 00</span></div>
-        </div>
-
-        <div class="ideas__panel">
-          <p class="ideas__lead">Prima di creare, cerchiamo. Scansioniamo mercato, pubblico e concorrenza finché un segnale non si accende. Prova tu: scrivi un tema e guarda cosa intercetta il radar.</p>
+        <div class="ideas__overlay">
+          <p class="label mono">[ 04 ] Ricerca idee</p>
+          <h2 class="h2 ideas__title">Il radar <br>delle <em>idee.</em></h2>
+          <p class="ideas__lead">Prima di creare, cerchiamo. Scansioniamo mercato, pubblico e concorrenza finché un segnale non si accende. Scrivi un tema e guarda cosa intercetta il radar.</p>
 
           <form class="ideas__form" id="ideasForm" autocomplete="off">
             <label class="sr-only" for="ideasInput">Su cosa cerchiamo idee?</label>
@@ -300,15 +294,20 @@
             <button type="button" data-t="turismo">turismo</button>
             <button type="button" data-t="startup">startup</button>
           </div>
+        </div>
 
-          <div class="ideas__log win">
-            <div class="win__bar"><span class="win__name mono" id="ideasTitle">registro_segnali.log</span><span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span></div>
-            <ol class="ideas__list mono" id="ideasList" aria-live="polite"></ol>
-            <div class="ideas__pick" id="ideasPick" hidden>
-              <p class="mono">bersaglio agganciato</p>
-              <p class="ideas__pickText" id="ideasPickText"></p>
-              <a class="btn" href="#contatti" id="ideasUse">Usa questa idea <span aria-hidden="true">→</span></a>
-            </div>
+        <div class="ideas__spacer" aria-hidden="true"></div>
+        <div class="radar__hud mono" aria-hidden="true"><span id="radarBearing">rlv 000°</span><span id="radarCount">segnali 00</span></div>
+      </div>
+
+      <div class="ideas__log win">
+        <div class="win__bar"><span class="win__name mono" id="ideasTitle">registro_segnali.log</span><span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span></div>
+        <div class="ideas__logBody">
+          <ol class="ideas__list mono" id="ideasList" aria-live="polite"></ol>
+          <div class="ideas__pick" id="ideasPick">
+            <p class="mono">bersaglio agganciato</p>
+            <p class="ideas__pickText" id="ideasPickText">Nessuno, per ora. Tocca un segnale sul radar.</p>
+            <a class="btn" href="#contatti" id="ideasUse" hidden>Usa questa idea <span aria-hidden="true">→</span></a>
           </div>
         </div>
       </div>

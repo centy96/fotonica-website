@@ -266,44 +266,49 @@
       return shuffle(GENERIC).slice(0, 7).map((s) => s.replace('{t}', t));
     };
 
-    let S = 0, dpr = 1, c = 0, R = 0, base = null, clutter = null;
+    let W = 0, H = 0, S = 0, dpr = 1, cx = 0, cy = 0, R = 0, base = null, clutter = null;
     let sweep = -Math.PI / 2, last = performance.now(), boost = 0, running = false;
     let blips = [], found = 0, hover = null, sel = null, theme = 'il tuo marchio';
 
     const setup = () => {
-      S = canvas.getBoundingClientRect().width; dpr = Math.min(devicePixelRatio || 1, 2);
-      canvas.width = canvas.height = Math.round(S * dpr);
-      c = S / 2; R = S * 0.42;
-      const off = (draw) => { const o = document.createElement('canvas'); o.width = o.height = canvas.width; const g = o.getContext('2d'); g.scale(dpr, dpr); draw(g); return o; };
+      const rc = canvas.getBoundingClientRect();
+      W = rc.width; H = rc.height; dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+      // desktop: radar a destra, il titolo a sinistra sulla griglia; mobile: radar sotto il titolo
+      if (matchMedia('(min-width: 980px)').matches) { R = Math.min(H * 0.4, W * 0.25); cx = W * 0.69; cy = H * 0.5; }
+      else { R = W * 0.37; cx = W / 2; cy = H - W * 0.5; }
+      S = R / 0.42;
+      const off = (draw) => { const o = document.createElement('canvas'); o.width = canvas.width; o.height = canvas.height; const g = o.getContext('2d'); g.scale(dpr, dpr); draw(g); return o; };
       base = off((g) => {
-        const bg = g.createRadialGradient(c, c, 0, c, c, S * 0.72);
+        const bg = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.75);
         bg.addColorStop(0, '#06150b'); bg.addColorStop(1, '#010402');
-        g.fillStyle = bg; g.fillRect(0, 0, S, S);
+        g.fillStyle = bg; g.fillRect(0, 0, W, H);
         g.strokeStyle = 'rgba(61,255,110,.075)'; g.lineWidth = 1;
         const step = S / 16;
-        for (let x = step / 2; x < S; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, S); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(S, x); g.stroke(); }
+        for (let x = (cx % step) + step / 2; x < W; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+        for (let y = (cy % step) + step / 2; y < H; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
         g.strokeStyle = 'rgba(61,255,110,.4)';
-        [0.25, 0.5, 0.75].forEach((k) => { g.beginPath(); g.arc(c, c, R * k, 0, TAU); g.stroke(); });
+        [0.25, 0.5, 0.75].forEach((k) => { g.beginPath(); g.arc(cx, cy, R * k, 0, TAU); g.stroke(); });
         g.lineWidth = 1.5; g.strokeStyle = 'rgba(61,255,110,.65)';
-        g.beginPath(); g.arc(c, c, R, 0, TAU); g.stroke();
+        g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.stroke();
         g.lineWidth = 1; g.strokeStyle = 'rgba(61,255,110,.32)';
-        for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + (k * Math.PI) / 2; g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.cos(a) * R, c + Math.sin(a) * R); g.stroke(); }
+        for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + (k * Math.PI) / 2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); g.stroke(); }
         g.strokeStyle = 'rgba(61,255,110,.14)';
-        g.beginPath(); g.moveTo(c - R, c); g.lineTo(c + R, c); g.moveTo(c, c - R); g.lineTo(c, c + R); g.stroke();
+        g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
         g.strokeStyle = 'rgba(61,255,110,.6)';
         for (let d = 0; d < 360; d += 2) {
           const a = (d * Math.PI) / 180, len = d % 10 === 0 ? S * 0.022 : S * 0.009;
-          g.beginPath(); g.moveTo(c + Math.cos(a) * R, c + Math.sin(a) * R); g.lineTo(c + Math.cos(a) * (R + len), c + Math.sin(a) * (R + len)); g.stroke();
+          g.beginPath(); g.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); g.lineTo(cx + Math.cos(a) * (R + len), cy + Math.sin(a) * (R + len)); g.stroke();
         }
         g.fillStyle = 'rgba(61,255,110,.6)'; g.font = `${Math.max(9, S * 0.017)}px "Geist Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
-        for (let d = 0; d < 360; d += 30) { const a = ((d - 90) * Math.PI) / 180; g.fillText(String(d).padStart(3, '0'), c + Math.cos(a) * R * 1.1, c + Math.sin(a) * R * 1.1); }
+        for (let d = 0; d < 360; d += 30) { const a = ((d - 90) * Math.PI) / 180; g.fillText(String(d).padStart(3, '0'), cx + Math.cos(a) * R * 1.1, cy + Math.sin(a) * R * 1.1); }
       });
       // "rumore" del terreno: nuvole verdi che il fascio rivela
       let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
       clutter = off((g) => {
-        g.save(); g.beginPath(); g.arc(c, c, R, 0, TAU); g.clip();
+        g.save(); g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.clip();
         for (let i = 0; i < 26; i++) {
-          const a = rnd() * TAU, d = Math.sqrt(rnd()) * R * 0.95, x = c + Math.cos(a) * d, y = c + Math.sin(a) * d;
+          const a = rnd() * TAU, d = Math.sqrt(rnd()) * R * 0.95, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
           for (let j = 0; j < 14; j++) {
             const px = x + (rnd() - 0.5) * R * 0.32, py = y + (rnd() - 0.5) * R * 0.32, r = R * (0.02 + rnd() * 0.07);
             const gr = g.createRadialGradient(px, py, 0, px, py, r);
@@ -323,7 +328,7 @@
         r: 0.3 + Math.random() * 0.6, hit: -99, found: false, born: performance.now() / 1000,
       }));
     };
-    const pos = (b) => [c + Math.cos(b.ang) * b.r * R, c + Math.sin(b.ang) * b.r * R];
+    const pos = (b) => [cx + Math.cos(b.ang) * b.r * R, cy + Math.sin(b.ang) * b.r * R];
     const short = (s, m) => (s.length > m ? s.slice(0, m - 1).trimEnd() + '…' : s);
     const bearing = (a) => Math.round(((((a + Math.PI / 2) * 180) / Math.PI) % 360 + 360) % 360);
 
@@ -341,8 +346,9 @@
       });
     };
     const select = (b) => {
-      sel = b; pick.hidden = !b;
-      if (b) pickText.textContent = b.text;
+      sel = b; use.hidden = !b; pick.classList.toggle('is-idle', !b);
+      pick.querySelector('.mono').textContent = b ? `bersaglio agganciato · S-${String(b.n).padStart(2, '0')}` : 'bersaglio agganciato';
+      pickText.textContent = b ? b.text : 'Nessuno, per ora. Tocca un segnale sul radar.';
       renderList(); if (!running) draw();
     };
     use.addEventListener('click', () => {
@@ -352,7 +358,7 @@
 
     const scan = (t) => {
       theme = t || 'il tuo marchio';
-      blips = place(ideasFor(t)); found = 0; sel = null; pick.hidden = true;
+      blips = place(ideasFor(t)); found = 0; select(null);
       if (reduce) blips.forEach((b, i) => { b.found = true; b.order = i; b.hit = performance.now() / 1000; found++; });
       title.textContent = `scansione: ${short(theme, 26)}`;
       boost = 1; renderList(); if (!running) draw();
@@ -396,9 +402,9 @@
       });
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, S, S);
-      ctx.drawImage(base, 0, 0, S, S);
-      ctx.globalAlpha = 0.22; ctx.drawImage(clutter, 0, 0, S, S); ctx.globalAlpha = 1;
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(base, 0, 0, W, H);
+      ctx.globalAlpha = 0.22; ctx.drawImage(clutter, 0, 0, W, H); ctx.globalAlpha = 1;
 
       // scia del fascio (persistenza dei fosfori)
       if (!reduce) {
@@ -406,16 +412,16 @@
         for (let i = 0; i < N; i++) {
           const a1 = sweep - (i / N) * TRAIL, a0 = sweep - ((i + 1) / N) * TRAIL;
           ctx.fillStyle = `rgba(61,255,110,${0.34 * (1 - i / N) ** 2.2})`;
-          ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, R, a0, a1 + 0.004); ctx.closePath(); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, a0, a1 + 0.004); ctx.closePath(); ctx.fill();
         }
-        ctx.save(); ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, R, sweep - TRAIL * 0.6, sweep); ctx.closePath(); ctx.clip();
-        ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(clutter, 0, 0, S, S); ctx.drawImage(clutter, 0, 0, S, S);
+        ctx.save(); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, sweep - TRAIL * 0.6, sweep); ctx.closePath(); ctx.clip();
+        ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(clutter, 0, 0, W, H); ctx.drawImage(clutter, 0, 0, W, H);
         ctx.restore();
         ctx.save(); ctx.shadowColor = 'rgba(120,255,160,.9)'; ctx.shadowBlur = 12;
         ctx.strokeStyle = 'rgba(190,255,205,.95)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c + Math.cos(sweep) * R, c + Math.sin(sweep) * R); ctx.stroke(); ctx.restore();
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(sweep) * R, cy + Math.sin(sweep) * R); ctx.stroke(); ctx.restore();
       }
-      ctx.fillStyle = '#b8ffc9'; ctx.beginPath(); ctx.arc(c, c, 3, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#b8ffc9'; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, TAU); ctx.fill();
 
       // segnali
       const fs = Math.max(10, S * 0.019);
@@ -432,7 +438,7 @@
         ctx.fillStyle = on ? '#ff7a2e' : `rgba(220,255,228,${0.5 + 0.5 * k})`;
         ctx.beginPath(); ctx.arc(x, y, on || hv ? 4 : 3, 0, TAU); ctx.fill();
         if (age < 0.9) { ctx.strokeStyle = `rgba(${col},${1 - age / 0.9})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 5 + age * 34, 0, TAU); ctx.stroke(); }
-        const left = x > c + R * 0.35;
+        const left = x > cx + R * 0.35;
         ctx.textAlign = left ? 'right' : 'left';
         const lx = x + (left ? -12 : 12);
         if (on || hv) {
