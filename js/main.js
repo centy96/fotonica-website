@@ -138,8 +138,8 @@
     whenVisible(hero, (v) => { if (v && !running) { running = true; requestAnimationFrame(step); } else if (!v) running = false; });
   }
 
-  /* ---------- hero: la f nasce da una nube di particelle ----------
-     disco di accrescimento → sfera che respira → la f del logo. */
+  /* ---------- hero: la f fatta di particelle, in ciclo ----------
+     disco di accrescimento → sfera che respira → la f a punti → si dissolve → di nuovo. */
   (() => {
     if (reduce) return;
     const cv = document.createElement('canvas');
@@ -147,7 +147,8 @@
     hero.prepend(cv); hero.classList.add('has-intro');
     const g = cv.getContext('2d');
     const TAU = Math.PI * 2;
-    const N = matchMedia('(max-width: 899px)').matches ? 2400 : 4600;
+    const N = matchMedia('(max-width: 899px)').matches ? 3200 : 6400;
+    const CYCLE = 11.5, HOLD = 8.2, OUT = 1.7; // durata del ciclo, inizio e durata della dissolvenza
 
     // punti della f, presi dal tracciato del logo (i bordi pesano di più)
     const samples = (() => {
@@ -182,7 +183,7 @@
     });
 
     let W = 0, H = 0, dpr = 1, mx0 = 0, my0 = 0, s = 1, cx = 0, cy = 0, U = 1, mw = 0, mh = 0;
-    let t0 = 0, formed = false, running = false, mouse = { x: -1e4, y: -1e4 };
+    let t0 = 0, running = false, mouse = { x: -1e4, y: -1e4 };
     const setup = () => {
       W = hero.clientWidth; H = hero.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2);
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -199,13 +200,12 @@
       requestAnimationFrame(draw);
       if (!body.classList.contains('is-ready')) return;
       if (!t0) t0 = now;
-      const T = (now - t0) / 1000;
+      const TT = (now - t0) / 1000, T = TT % CYCLE;
       const sc = clamp(scrollY / (H * 0.8), 0, 1), es = ease(sc);
       const w1 = ease(clamp((T - 1.6) / 1.2, 0, 1));          // disco → sfera
       const fadeIn = clamp(T / 0.7, 0, 1);
-      const formedK = smooth(4.4, 5.6, T);                    // la f vera compare
-      if (!formed && T > 4.4) { formed = true; hero.classList.add('is-formed'); }
-      heroMark.style.opacity = (formedK * (1 - smooth(0.05, 0.55, sc))).toFixed(3);
+      const formedK = smooth(4.4, 5.4, T) * (1 - smooth(HOLD, HOLD + 0.4, T));
+      const outT = T - HOLD;                                  // la f si dissolve
 
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, W, H);
@@ -221,7 +221,7 @@
         g.beginPath(); g.arc(cx, cy + U * 0.04, U * 0.47, 0, TAU); g.stroke();
       }
 
-      const rot = T * 0.55, cr = Math.cos(rot), sr = Math.sin(rot), ct = Math.cos(0.42), st = Math.sin(0.42);
+      const rot = TT * 0.55, cr = Math.cos(rot), sr = Math.sin(rot), ct = Math.cos(0.42), st = Math.sin(0.42);
       const Rs = U * 0.78;
       let coh = 0;
       for (const p of P) {
@@ -257,27 +257,50 @@
           if (dd < 90) { const k = (90 - dd) / 90; fx += (dx / (dd || 1)) * k * 26; fy += (dy / (dd || 1)) * k * 26; }
           x = lerp(x, fx, w2); y = lerp(y, fy, w2); b = lerp(b, 1, w2);
         }
+        // fine ciclo: la f esplode in polvere e scompare
+        let vanish = 1;
+        if (outT > 0) {
+          const k = ease(clamp((outT - p.d * 0.6) / (OUT - 0.4), 0, 1));
+          const ox = x - cx, oy = y - cy, ol = Math.hypot(ox, oy) || 1;
+          const push = k * U * (0.35 + p.rr * 0.55);
+          x += (ox / ol) * push + Math.sin(p.tw + outT * 2) * k * 14;
+          y += (oy / ol) * push * 0.6 - k * 18 * p.rr;
+          vanish = 1 - k;
+        }
         // scorrendo, la f torna polvere
         if (es > 0) {
           const ang = p.a + T * 0.3, dxp = cx + Math.cos(ang) * p.rr * U * 1.7, dyp = cy + Math.sin(ang) * p.rr * U * 0.28 + p.th * U;
           x = lerp(x, dxp, es * 0.9); y = lerp(y, dyp, es * 0.9);
         }
         // dopo la nascita restano come pulviscolo, tranne quando si scorre
-        const dust = lerp(1, 0.16, formedK);
-        const a = fadeIn * b * lerp(dust, 0.8, es) * (0.75 + 0.25 * Math.sin(T * 3 + p.tw));
+        const a = fadeIn * vanish * b * lerp(0.9, 0.7, es) * (0.72 + 0.28 * Math.sin(TT * 3 + p.tw));
         if (a < 0.02) continue;
         const hot = p.orbit && w2 > 0.2 || (!p.jet && p.rr < 0.6 && w1 < 0.5);
         g.fillStyle = hot ? `rgba(255,${p.orbit ? 84 : 70},${p.orbit ? 24 : 60},${a})` : `rgba(255,245,233,${a})`;
-        g.fillRect(x, y, 1.3, 1.3);
+        g.fillRect(x, y, 1.4, 1.4);
+      }
+
+      // il fotone: un grumo di luce arancione che corre sull'orbita della f
+      const ph = smooth(4.2, 5, T) * (1 - smooth(HOLD, HOLD + 0.5, T)) * (1 - es);
+      if (ph > 0.02) {
+        const oa = TT * (TAU / 6), px = cx + Math.cos(oa) * 159 * s, py = cy + Math.sin(oa) * 12 * s;
+        const gr = g.createRadialGradient(px, py, 0, px, py, 26 * s + 8);
+        gr.addColorStop(0, `rgba(255,150,90,${0.9 * ph})`); gr.addColorStop(0.35, `rgba(255,84,24,${0.45 * ph})`); gr.addColorStop(1, 'rgba(255,84,24,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(px, py, 26 * s + 8, 0, TAU); g.fill();
+        for (let i = 0; i < 40; i++) {
+          const r = Math.abs(Math.sin(i * 12.9898 + TT * 3)) * 9 * s + 1, q = i * 2.4 + TT * 4;
+          g.fillStyle = `rgba(255,${120 + (i % 3) * 40},${60 + (i % 2) * 40},${ph * 0.9})`;
+          g.fillRect(px + Math.cos(q) * r, py + Math.sin(q) * r * 0.8, 1.4, 1.4);
+        }
       }
 
       // letture di strumento attorno al segno
-      const hud = fadeIn * lerp(0.6, 0.25, formedK) * (1 - es);
+      const hud = fadeIn * 0.5 * (1 - es) * (1 - smooth(HOLD + OUT * 0.6, CYCLE, T));
       if (hud > 0.02 && W > 600) {
         g.font = '10px "Geist Mono", monospace'; g.fillStyle = `rgba(255,245,233,${hud})`;
-        const phase = T < 1.6 ? 'disco' : T < 2.9 ? 'sfera' : T < 4.4 ? 'messa a fuoco' : 'f';
+        const phase = T < 1.6 ? 'disco' : T < 2.9 ? 'sfera' : T < 4.4 ? 'messa a fuoco' : T < HOLD ? 'f' : 'dissolvenza';
         g.textAlign = 'left';
-        g.fillText(`particelle ${N}`, mx0, my0 + mh * 0.06);
+        g.fillText(`particelle ${N} · ciclo ${String(Math.floor(TT / CYCLE) + 1).padStart(2, '0')}`, mx0, my0 + mh * 0.06);
         g.fillText(`fase · ${phase}`, mx0, my0 + mh * 0.06 + 14);
         g.textAlign = 'right';
         g.fillText(`coerenza ${String(Math.round((coh / N) * 100)).padStart(3, '0')}%`, mx0 + mw, cy - U * 0.62);
