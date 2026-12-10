@@ -138,6 +138,160 @@
     whenVisible(hero, (v) => { if (v && !running) { running = true; requestAnimationFrame(step); } else if (!v) running = false; });
   }
 
+  /* ---------- hero: la f nasce da una nube di particelle ----------
+     disco di accrescimento → sfera che respira → la f del logo. */
+  (() => {
+    if (reduce) return;
+    const cv = document.createElement('canvas');
+    cv.className = 'hero__dust'; cv.setAttribute('aria-hidden', 'true');
+    hero.prepend(cv); hero.classList.add('has-intro');
+    const g = cv.getContext('2d');
+    const TAU = Math.PI * 2;
+    const N = matchMedia('(max-width: 899px)').matches ? 2400 : 4600;
+
+    // punti della f, presi dal tracciato del logo (i bordi pesano di più)
+    const samples = (() => {
+      const k = 0.6, w = Math.ceil(640 * k), h = Math.ceil(740 * k);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d'); x.scale(k, k); x.translate(-300, -240);
+      x.fill(new Path2D($('#f-path').getAttribute('d')), 'evenodd');
+      const d = x.getImageData(0, 0, w, h).data;
+      const ins = (i, j) => i >= 0 && j >= 0 && i < w && j < h && d[(j * w + i) * 4 + 3] > 127;
+      const pts = [];
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        if (!ins(i, j)) continue;
+        const p = [i / k + 300, j / k + 240];
+        pts.push(p);
+        if (!ins(i - 1, j) || !ins(i + 1, j) || !ins(i, j - 1) || !ins(i, j + 1)) pts.push(p, p);
+      }
+      return pts;
+    })();
+    const gauss = () => { let u = 0, v = 0; while (!u) u = Math.random(); v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); };
+
+    const P = Array.from({ length: N }, () => {
+      const [fx, fy] = samples[(Math.random() * samples.length) | 0];
+      const orbit = Math.abs(((fx - 642) / 159) ** 2 + ((fy - 519) / 12) ** 2 - 1) < 0.45 && Math.abs(fy - 519) < 16;
+      let ux = gauss(), uy = gauss(), uz = gauss(); const l = Math.hypot(ux, uy, uz) || 1;
+      const jet = Math.random() < 0.11;
+      return {
+        fx: fx + (Math.random() - 0.5) * 1.6, fy: fy + (Math.random() - 0.5) * 1.6, orbit,
+        a: Math.random() * TAU, rr: 0.34 + Math.pow(Math.random(), 0.7) * 1.05, th: gauss() * 0.05,
+        jet, jy: (Math.random() - 0.5) * 2.8, jx: gauss() * 0.025,
+        ux: ux / l, uy: uy / l, uz: uz / l, d: Math.random() * 0.55, tw: Math.random() * TAU,
+      };
+    });
+
+    let W = 0, H = 0, dpr = 1, mx0 = 0, my0 = 0, s = 1, cx = 0, cy = 0, U = 1, mw = 0, mh = 0;
+    let t0 = 0, formed = false, running = false, mouse = { x: -1e4, y: -1e4 };
+    const setup = () => {
+      W = hero.clientWidth; H = hero.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      mx0 = heroMark.offsetLeft; my0 = heroMark.offsetTop; mw = heroMark.offsetWidth; mh = heroMark.offsetHeight;
+      s = mw / 640; cx = mx0 + (642 - 300) * s; cy = my0 + (519 - 240) * s; U = mw * 0.42;
+    };
+    if (finePointer) {
+      hero.addEventListener('mousemove', (e) => { const r = hero.getBoundingClientRect(); mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; });
+      hero.addEventListener('mouseleave', () => (mouse = { x: -1e4, y: -1e4 }));
+    }
+
+    const draw = (now) => {
+      if (!running) return;
+      requestAnimationFrame(draw);
+      if (!body.classList.contains('is-ready')) return;
+      if (!t0) t0 = now;
+      const T = (now - t0) / 1000;
+      const sc = clamp(scrollY / (H * 0.8), 0, 1), es = ease(sc);
+      const w1 = ease(clamp((T - 1.6) / 1.2, 0, 1));          // disco → sfera
+      const fadeIn = clamp(T / 0.7, 0, 1);
+      const formedK = smooth(4.4, 5.6, T);                    // la f vera compare
+      if (!formed && T > 4.4) { formed = true; hero.classList.add('is-formed'); }
+      heroMark.style.opacity = (formedK * (1 - smooth(0.05, 0.55, sc))).toFixed(3);
+
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, W, H);
+
+      // guide sottili, come in una tavola scientifica
+      const guide = fadeIn * (1 - smooth(2.6, 4, T)) + es * 0.6;
+      if (guide > 0.01) {
+        g.lineWidth = 1;
+        g.strokeStyle = `rgba(255,245,233,${0.16 * guide})`;
+        g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, H); g.stroke();
+        g.beginPath(); g.arc(cx, cy - U * 0.05, U * 0.56, 0, TAU); g.stroke();
+        g.strokeStyle = `rgba(255,84,24,${0.55 * guide})`;
+        g.beginPath(); g.arc(cx, cy + U * 0.04, U * 0.47, 0, TAU); g.stroke();
+      }
+
+      const rot = T * 0.55, cr = Math.cos(rot), sr = Math.sin(rot), ct = Math.cos(0.42), st = Math.sin(0.42);
+      const Rs = U * 0.78;
+      let coh = 0;
+      for (const p of P) {
+        // 1. disco di accrescimento (o getto verticale)
+        let x, y, front = 1, b = 1;
+        if (p.jet) {
+          const jy = ((p.jy + T * 0.22 + 1.4) % 2.8 + 2.8) % 2.8 - 1.4;
+          x = cx + p.jx * U; y = cy + jy * U * 1.25; b = 0.55 * (1 - Math.abs(jy) / 1.5);
+        } else {
+          const ang = p.a + T * (0.75 / (p.rr + 0.25));
+          const sa = Math.sin(ang);
+          x = cx + Math.cos(ang) * p.rr * U * 1.22;
+          y = cy + sa * p.rr * U * 0.2 + p.th * U;
+          // il buco nero copre la parte di disco che gli passa dietro
+          if (sa < 0 && Math.hypot((x - cx) / (U * 0.34), (y - cy) / (U * 0.3)) < 1) front = 1 - (1 - w1) * 0.95;
+        }
+        // 2. sfera che respira
+        const X0 = p.ux * cr + p.uz * sr, Z0 = -p.ux * sr + p.uz * cr;
+        const Y1 = p.uy * ct - Z0 * st, Z1 = p.uy * st + Z0 * ct;
+        const n = 1 + 0.14 * Math.sin(3 * p.ux + T * 2.1) * Math.cos(2.4 * p.uy + T * 1.4) + 0.07 * Math.sin(5 * p.uz - T * 1.7);
+        const per = 1 / (1.45 - Z1 * 0.35);
+        const sx = cx + X0 * Rs * n * per, sy = cy + Y1 * Rs * n * per;
+        const sb = 0.35 + 0.65 * Math.pow(Math.hypot(X0, Y1), 3);   // bordi più luminosi
+        x = lerp(x, sx, w1); y = lerp(y, sy, w1); b = lerp(b * front, sb, w1);
+        // 3. la f
+        const w2 = ease(clamp((T - 2.9 - p.d) / 1.35, 0, 1));
+        coh += w2;
+        if (w2 > 0) {
+          let fx = mx0 + (p.fx - 300) * s, fy = my0 + (p.fy - 240) * s;
+          fx += Math.sin(p.fy * 0.05 + T * 1.3 + p.tw) * 0.8 * formedK;
+          fy += Math.cos(p.fx * 0.05 + T * 1.1 + p.tw) * 0.8 * formedK;
+          const dx = fx - mouse.x, dy = fy - mouse.y, dd = Math.hypot(dx, dy);
+          if (dd < 90) { const k = (90 - dd) / 90; fx += (dx / (dd || 1)) * k * 26; fy += (dy / (dd || 1)) * k * 26; }
+          x = lerp(x, fx, w2); y = lerp(y, fy, w2); b = lerp(b, 1, w2);
+        }
+        // scorrendo, la f torna polvere
+        if (es > 0) {
+          const ang = p.a + T * 0.3, dxp = cx + Math.cos(ang) * p.rr * U * 1.7, dyp = cy + Math.sin(ang) * p.rr * U * 0.28 + p.th * U;
+          x = lerp(x, dxp, es * 0.9); y = lerp(y, dyp, es * 0.9);
+        }
+        // dopo la nascita restano come pulviscolo, tranne quando si scorre
+        const dust = lerp(1, 0.16, formedK);
+        const a = fadeIn * b * lerp(dust, 0.8, es) * (0.75 + 0.25 * Math.sin(T * 3 + p.tw));
+        if (a < 0.02) continue;
+        const hot = p.orbit && w2 > 0.2 || (!p.jet && p.rr < 0.6 && w1 < 0.5);
+        g.fillStyle = hot ? `rgba(255,${p.orbit ? 84 : 70},${p.orbit ? 24 : 60},${a})` : `rgba(255,245,233,${a})`;
+        g.fillRect(x, y, 1.3, 1.3);
+      }
+
+      // letture di strumento attorno al segno
+      const hud = fadeIn * lerp(0.6, 0.25, formedK) * (1 - es);
+      if (hud > 0.02 && W > 600) {
+        g.font = '10px "Geist Mono", monospace'; g.fillStyle = `rgba(255,245,233,${hud})`;
+        const phase = T < 1.6 ? 'disco' : T < 2.9 ? 'sfera' : T < 4.4 ? 'messa a fuoco' : 'f';
+        g.textAlign = 'left';
+        g.fillText(`particelle ${N}`, mx0, my0 + mh * 0.06);
+        g.fillText(`fase · ${phase}`, mx0, my0 + mh * 0.06 + 14);
+        g.textAlign = 'right';
+        g.fillText(`coerenza ${String(Math.round((coh / N) * 100)).padStart(3, '0')}%`, mx0 + mw, cy - U * 0.62);
+        g.fillText('orbita · 6 s', mx0 + mw, cy - U * 0.62 + 14);
+        g.textAlign = 'left';
+        g.fillText('fotone · #ff5418', mx0, my0 + mh * 0.95);
+      }
+    };
+
+    setup();
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(setup, 150); });
+    whenVisible(hero, (v) => { if (v && !running) { running = true; requestAnimationFrame(draw); } else if (!v) running = false; });
+  })();
+
   /* ---------- manifesto: il fotone scrive la luce ---------- */
   const mText = $('#manifestoText');
   const hot = ['luce.', 'raggio', 'direzione:', 'unico'];
