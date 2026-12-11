@@ -877,10 +877,15 @@
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const t = now / 1000;
       const rect = sec.getBoundingClientRect();
-      if (sec.__reset) { qs = 0; sec.__reset = false; }
-      const q = document.documentElement.classList.contains('is-paged') ? (sec.classList.contains('is-cur') ? 1 : 0) : clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
-      // scroll ammortizzato: la rotella non produce scatti
-      qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * (STEPPED ? 1.5 : 7)));
+      if (document.documentElement.classList.contains('is-paged')) {
+        // a schermate: l'animazione parte da capo ogni volta che la scena compare
+        qs = reduce ? 1 : (sec.classList.contains('is-cur') && sec.__t0 != null ? clamp((now - sec.__t0) / 5200, 0, 1) : 0);
+        if (qs <= 0) spin = 0;
+      } else {
+        const q = clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
+        // scroll ammortizzato: la rotella non produce scatti
+        qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * (STEPPED ? 1.5 : 7)));
+      }
       const u = smooth(0.1, 0.84, qs);           // un'unica trasformazione Calabria → mondo
       const e0 = ease(u);
 
@@ -965,6 +970,7 @@
     setup();
     document.fonts && document.fonts.load(FONT()).then(() => { setup(); if (!running) draw(); });
     let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); if (!running) draw(); }, 150); });
+    sec.__paint = () => { if (!running) draw(); };
     whenVisible(sec, (v) => { if (v && !running) { running = true; last = performance.now(); requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
     draw();
   })();
@@ -1095,9 +1101,12 @@
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const t = now / 1000;
       const rect = sec.getBoundingClientRect();
-      if (sec.__reset) { qs = 0; sec.__reset = false; }
-      const q = document.documentElement.classList.contains('is-paged') ? (sec.classList.contains('is-cur') ? 1 : 0) : clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
-      qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * (STEPPED ? 1.5 : 7)));
+      if (document.documentElement.classList.contains('is-paged')) {
+        qs = reduce ? 1 : (sec.classList.contains('is-cur') && sec.__t0 != null ? clamp((now - sec.__t0) / 4200, 0, 1) : 0);
+      } else {
+        const q = clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
+        qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * (STEPPED ? 1.5 : 7)));
+      }
       const u = reduce ? 1 : smooth(0.06, 0.86, qs);
 
       // si ridisegna solo se cambia qualcosa: codice che scorre, decodifica, mouse sul ritratto
@@ -1163,6 +1172,7 @@
     sec.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
     sec.addEventListener('pointerleave', () => { mouse.x = mouse.y = -9999; });
     if (reduce) addEventListener('scroll', () => draw(), { passive: true });
+    sec.__paint = () => { if (!running) draw(); };
     whenVisible(sec, (v) => { if (v && !running) { running = true; last = performance.now(); requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
   })();
 
@@ -1314,8 +1324,14 @@
     const pagerText = () => { if (pager) pager.textContent = `${String(idx + 1).padStart(2, '0')}/${String(pages.length).padStart(2, '0')}`; };
     const show = (i) => {
       const prev = cur && cur.sec;
-      if (prev && prev !== pages[i].sec) prev.__reset = true;     // Calabria e ritratto ripartono da capo
+      const next = pages[i].sec;
+      if (prev !== next) {
+        if (prev) prev.__t0 = null;
+        // Calabria e ritratto ripartono da capo: fermi al primo fotogramma finché la scena non è svelata
+        next.__t0 = busy ? Infinity : performance.now();
+      }
       apply(pages[i]); idx = i; pagerText();
+      if (next.__paint) next.__paint();
       scrollTo(0, 0);
       dispatchEvent(new Event('scroll'));
     };
@@ -1493,7 +1509,7 @@
         else if (swapped && !B && ++sinceSwap >= 2) B = capture();   // le tele nuove hanno già disegnato
         if (B && !tIn && e >= OUT) tIn = now;
         const p1 = clamp(e / OUT, 0, 1), p2 = tIn ? clamp((now - tIn) / IN, 0, 1) : 0;
-        if (p2 >= 1 && !tFade) { tFade = now; enter(cur.sec, dir); }
+        if (p2 >= 1 && !tFade) { tFade = now; enter(cur.sec, dir); if (cur.sec.__t0 === Infinity) cur.sec.__t0 = now; }
         const fade = tFade ? clamp((now - tFade) / FADE, 0, 1) : 0;
         cv.style.opacity = tFade ? 1 - fade * fade : clamp(e / COVER, 0, 1);
         paint(A, B, p1, p2, dir, now / 1000);
