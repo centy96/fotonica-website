@@ -816,3 +816,42 @@ html.is-paged .wave-row__t { font-size: clamp(28px, 3vw, 46px); }
   html.is-paged .hero { padding-top: 76px; padding-bottom: 18px; }
   html.is-paged .hero__mark { width: min(70vw, 34svh); margin: 4px auto 8px; }
 }
+
+/* ingresso: i pezzi della schermata arrivano in cascata, nel verso del movimento */
+html.is-paged .is-enter [data-k] {
+  animation: pg-in .7s cubic-bezier(.16, .84, .24, 1) both;
+  animation-delay: calc(var(--k, 0) * 42ms);
+}
+@keyframes pg-in {
+  from { opacity: 0; transform: translateY(calc(var(--dir, 1) * 26px)); filter: blur(4px) brightness(1.8); }
+  60% { filter: blur(0) brightness(1.15); }
+}
+
+/* telefono: ogni sezione in una schermata sola */
+@media (max-width: 899px) {
+  html.is-paged .section-head { margin-bottom: 18px; }
+  html.is-paged .section-head .h2 { font-size: 44px; }
+  html.is-paged .section-head__note { margin-top: 10px; font-size: 12px; line-height: 1.5; }
+  html.is-paged .spectrum__list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  html.is-paged .wave-row { grid-template-columns: 1fr; gap: 4px; padding: 12px 0; align-content: start; }
+  html.is-paged .wave-row__n { font-size: 10px; }
+  html.is-paged .wave-row__t { font-size: 20px; line-height: 1.05; }
+  html.is-paged .wave-row__d, html.is-paged .wave-row__nm { grid-column: 1; }
+  html.is-paged .wave-row__d { margin: 2px 0 0; font-size: 11px; line-height: 1.45; }
+  html.is-paged .wave-row__nm { font-size: 10px; }
+  html.is-paged .contact { gap: 18px; }
+  html.is-paged .contact .h2 { font-size: 40px; }
+  html.is-paged .contact__mail { font-size: 26px; margin-top: 10px; }
+  html.is-paged .contact__coords { display: none; }
+  html.is-paged .form__body { gap: 12px; padding: 14px; }
+  html.is-paged .field { gap: 4px; }
+  html.is-paged .field input { padding-block: 8px; }
+  html.is-paged .field textarea { height: 64px; min-height: 0; padding-block: 8px; }
+  html.is-paged .field--chips label span { padding: 5px 8px; }
+}
+@media (prefers-reduced-motion: reduce) { html.is-paged .is-enter [data-k] { animation: none; } }
+@media (min-width: 900px) and (max-height: 840px) {
+  html.is-paged .wave-row { padding: 8px 0; }
+  html.is-paged .wave-row__t { font-size: clamp(26px, 2.8vw, 36px); }
+  html.is-paged .wave-row__w { height: 28px; }
+}

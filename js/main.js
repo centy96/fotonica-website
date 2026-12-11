@@ -1258,73 +1258,46 @@
     const root = document.documentElement;
     root.classList.add('is-paged');
     $$('.reveal').forEach((el) => el.classList.add('in'));
-    const pager = $('#pager'), mainEl = $('main'), ribbon = $('.ribbon'), footer = $('.footer');
+    const pager = $('#pager'), ribbon = $('.ribbon'), footer = $('.footer'), navEl = $('#nav');
     const FULL = ['top', 'origine', 'fondatore'];             // schermate a tutto schermo, già composte
-    const UNITS = {                                           // blocchi interi in cui si può dividere una sezione
-      servizi: '.spectrum__list > li',
-      lavori: '.work__grid > .win',
-      idee: '.ideas__scope, .ideas__console',
-      contatti: '.contact__intro, .contact > .form',
-    };
-
-    // ogni schermata è una sezione intera (o un gruppo di suoi blocchi interi)
-    let pages = [], idx = 0, busy = false, cur = null;
     const screens = () => [...$$('main > section'), footer];
+
+    // i pezzi di ogni schermata che entrano in cascata quando compare
+    const GROUPS = '.section-head, .spectrum__list, .work__grid, .contact__intro, .ideas__console, .footer__row, .form__body';
+    screens().forEach((sec) => {
+      if (FULL.includes(sec.id)) return;
+      let k = 0;
+      const mark = (el) => { if (el.matches(GROUPS)) [...el.children].forEach(mark); else { el.dataset.k = ''; el.style.setProperty('--k', k++); } };
+      [...sec.children].forEach(mark);
+    });
+
+    // una schermata = una sezione intera: se non ci sta, si stringe finché ci sta. Mai divisa.
+    let pages = [], idx = 0, busy = false, cur = null;
     const apply = (pg) => {
       screens().forEach((sc) => { sc.classList.toggle('is-cur', sc === pg.sec); if (sc !== pg.sec) sc.style.zoom = ''; });
       if (ribbon) ribbon.classList.toggle('is-cur', pg.sec.id === 'manifesto');
-      $$('.pg-off').forEach((el) => el.classList.toggle('pg-off', false));
-      (pg.off || []).forEach((el) => el.classList.add('pg-off'));
       root.classList.toggle('is-full', FULL.includes(pg.sec.id));
       root.classList.toggle('is-foot', pg.sec === footer);
-      root.classList.toggle('is-deep', pg !== pages[0]);
+      root.classList.toggle('is-deep', pg.sec.id !== 'top');
       pg.sec.style.zoom = pg.zoom === 1 ? '' : pg.zoom;
       cur = pg;
     };
     const room = (sec) => {
-      const navH = $('#nav').offsetHeight;
+      if (FULL.includes(sec.id)) return innerHeight;
       const rib = sec.id === 'manifesto' && ribbon ? ribbon.offsetHeight : 0;
-      return innerHeight - navH - rib - 24;
+      return innerHeight - navEl.offsetHeight - rib - 24;
     };
-    const fit = (sec, avail) => { const h = sec.getBoundingClientRect().height; return h <= avail ? 1 : Math.max(0.6, avail / h); };
     const build = () => {
-      const keep = cur;
-      const list = [];
-      root.style.setProperty('--nav-h', $('#nav').offsetHeight + 'px');
-      screens().forEach((sec) => {
-        if (FULL.includes(sec.id)) { apply({ sec, zoom: 1 }); list.push({ sec, zoom: sec.id === 'top' ? fit(sec, innerHeight) : 1 }); return; }
-        const probe = (off) => { apply({ sec, off, zoom: 1 }); return sec.getBoundingClientRect().height; };
-        const avail = room(sec);
-        const units = UNITS[sec.id] ? [...$$(UNITS[sec.id], sec)] : [];
-        const head = $('.section-head', sec);
-        const whole = probe([]);
-        // sta tutta, o basta stringerla un poco
-        if (!units.length || whole * 0.8 <= avail) { list.push({ sec, off: [], zoom: Math.max(0.6, Math.min(1, avail / whole)) }); return; }
-        // altrimenti si divide in blocchi interi, senza mai tagliarne uno
-        const groups = []; let g = [];
-        const hidden = (grp) => units.filter((x) => !grp.includes(x)).concat(groups.length && head ? [head] : []);
-        units.forEach((u) => {
-          if (!g.length || probe(hidden([...g, u])) <= avail) g.push(u);
-          else { groups.push(g); g = [u]; }
-        });
-        if (g.length) groups.push(g);
-        // a parità di schermate, blocchi distribuiti in modo uniforme
-        if (groups.length > 1) {
-          const n = groups.length, even = [];
-          units.forEach((u, k) => { const gi = Math.floor(k * n / units.length); (even[gi] = even[gi] || []).push(u); });
-          const ok = even.every((grp, gi) => probe(units.filter((x) => !grp.includes(x)).concat(gi && head ? [head] : [])) <= avail);
-          if (ok) groups.splice(0, n, ...even);
-        }
-        groups.forEach((grp, gi) => {
-          const off = units.filter((x) => !grp.includes(x)).concat(gi && head ? [head] : []);
-          probe(off);
-          list.push({ sec, off, zoom: fit(sec, avail), part: gi + 1 });
-        });
+      const keep = cur && cur.sec;
+      root.style.setProperty('--nav-h', navEl.offsetHeight + 'px');
+      pages = screens().map((sec) => {
+        apply({ sec, zoom: 1 });
+        if (sec.id === 'origine' || sec.id === 'fondatore') return { sec, zoom: 1 };
+        const h = sec.getBoundingClientRect().height, avail = room(sec);
+        return { sec, zoom: h > avail + 1 ? Math.max(0.5, avail / h) : 1 };
       });
-      pages = list;
-      let i = keep ? pages.findIndex((p) => p.sec === keep.sec && (p.part || 1) === (keep.part || 1)) : 0;
-      if (i < 0) i = Math.max(0, pages.findIndex((p) => p.sec === keep.sec));
-      show(i);
+      const i = keep ? pages.findIndex((p) => p.sec === keep) : 0;
+      show(Math.max(0, i));
     };
     const pagerText = () => { if (pager) pager.textContent = `${String(idx + 1).padStart(2, '0')}/${String(pages.length).padStart(2, '0')}`; };
     const show = (i) => {
@@ -1333,6 +1306,14 @@
       apply(pages[i]); idx = i; pagerText();
       scrollTo(0, 0);
       dispatchEvent(new Event('scroll'));
+    };
+    let enterT = 0;
+    const enter = (sec, dir) => {
+      $$('.is-enter').forEach((el) => el.classList.remove('is-enter'));
+      sec.style.setProperty('--dir', dir);
+      void sec.offsetWidth;
+      sec.classList.add('is-enter');
+      clearTimeout(enterT); enterT = setTimeout(() => sec.classList.remove('is-enter'), 1600);
     };
 
     /* ---- l'effetto: la schermata diventa caratteri, i caratteri diventano la schermata nuova ---- */
@@ -1343,69 +1324,85 @@
     const RAMP = ' .:-=+*#%@', SCR = '!<>-_\\/[]{}=+*^?#01$%&';
     const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
     let W = 0, H = 0, dpr = 1, fs = 13, cw = 8, chh = 15, cols = 0, rows = 0;
+    let thrD = null, thrU = null, jit = null, spark = null;      // soglie per cella, calcolate una volta
     const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
     const size = () => {
-      W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 1.5);
+      const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 1.5);
+      if (w === W && h === H && d === dpr && thrD) return;
+      W = w; H = h; dpr = d;
       cv.width = W * dpr; cv.height = H * dpr;
       fs = W < 600 ? 10 : 13;
       ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; chh = Math.round(fs * 1.15);
       cols = Math.ceil(W / cw); rows = Math.ceil(H / chh);
+      const n = cols * rows;
+      thrD = new Float32Array(n); thrU = new Float32Array(n); jit = new Float32Array(n); spark = new Uint8Array(n);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const i = r * cols + c, h1 = hash(c, r);
+        // il fronte attraversa lo schermo nel verso del movimento, sfrangiato
+        thrD[i] = (r / rows) * 0.62 + h1 * 0.38;
+        thrU[i] = (1 - r / rows) * 0.62 + h1 * 0.38;
+        jit[i] = hash(c + 3.1, r + 7.7);
+        spark[i] = hash(c + 9.3, r + 1.9) < 0.035 ? 1 : 0;
+      }
     };
     const mask = document.createElement('canvas');
     const mg = mask.getContext('2d', { willReadFrequently: true });
     const SKIP = '.boot, .sr-only, .skip-link, .nav, .cursor, .grain, .morph, script, style, noscript, [hidden]';
 
-    // fotografa la schermata in una mappa di luce, poi in caratteri
+    // fotografa la schermata visibile in una mappa di luce, poi in caratteri
     const capture = () => {
       const mw = cols * 2, mh = rows * 2, sx = mw / W, sy = mh / H;
       mask.width = mw; mask.height = mh;
       mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = '#000'; mg.fillRect(0, 0, mw, mh);
       mg.setTransform(sx, 0, 0, sy, 0, 0);
+      const scopes = [cur.sec]; if (ribbon && ribbon.classList.contains('is-cur')) scopes.push(ribbon);
+      const z = cur.zoom || 1;
       const inView = (r) => r.bottom > 0 && r.top < H && r.right > 0 && r.left < W && r.width > 0 && r.height > 0;
       const shown = (el) => !el.closest(SKIP) && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-      // le tele (particelle, radar, mappa, ritratto) entrano così come sono
-      $$('canvas').forEach((c) => {
-        if (c === cv || !shown(c)) return;
-        const r = c.getBoundingClientRect();
-        if (!inView(r)) return;
-        // le particelle sono sottili: si schiariscono perché reggano la conversione in caratteri
-        try { mg.globalAlpha = 1; mg.filter = 'brightness(3.2)'; mg.drawImage(c, r.left, r.top, r.width, r.height); } catch (e) { /* tela vuota */ }
-        mg.filter = 'none';
-      });
-      // cornici di finestre, bottoni e campi
-      mg.strokeStyle = '#fff'; mg.lineWidth = 2;
-      $$('.win, .term, .btn, .ideas__form').forEach((el) => {
-        if (!shown(el)) return;
-        const r = el.getBoundingClientRect();
-        if (inView(r)) { mg.globalAlpha = 0.7; mg.strokeRect(r.left, r.top, r.width, r.height); }
-      });
-      // testi: i titoli con le loro lettere, il resto come righe
-      const tw = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-      const range = document.createRange(), styles = new Map();
-      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
-        const txt = n.nodeValue;
-        if (!txt.trim()) continue;
-        const el = n.parentElement;
-        if (!el || !shown(el)) continue;
-        range.selectNodeContents(n);
-        const br = range.getBoundingClientRect();
-        if (!inView(br)) continue;
-        let cs = styles.get(el); if (!cs) { cs = getComputedStyle(el); styles.set(el, cs); }
-        const size = parseFloat(cs.fontSize);
-        mg.fillStyle = '#fff';
-        if (size >= 24) {
-          mg.globalAlpha = 1; mg.font = `${cs.fontWeight} ${size}px ${cs.fontFamily}`; mg.textBaseline = 'middle';
-          const re = /\S+/g; let m;
-          while ((m = re.exec(txt))) {
-            range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
-            const r = range.getBoundingClientRect();
-            if (inView(r)) mg.fillText(m[0], r.left, r.top + r.height / 2);
+      scopes.forEach((scope) => {
+        // le tele (particelle, radar, mappa, ritratto) entrano così come sono, schiarite
+        $$('canvas', scope).forEach((c) => {
+          if (!shown(c) || !c.width || !c.height) return;
+          const r = c.getBoundingClientRect();
+          if (!inView(r)) return;
+          try { mg.globalAlpha = 1; mg.filter = 'brightness(3.2)'; mg.drawImage(c, r.left, r.top, r.width, r.height); } catch (e) { /* tela vuota */ }
+          mg.filter = 'none';
+        });
+        // cornici di finestre, bottoni e campi
+        mg.strokeStyle = '#fff'; mg.lineWidth = 2;
+        $$('.win, .term, .btn, .ideas__form', scope).forEach((el) => {
+          if (!shown(el)) return;
+          const r = el.getBoundingClientRect();
+          if (inView(r)) { mg.globalAlpha = 0.7; mg.strokeRect(r.left, r.top, r.width, r.height); }
+        });
+        // testi: i titoli con le loro lettere, il resto come righe
+        const tw = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+        const range = document.createRange(), styles = new Map();
+        for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+          const txt = n.nodeValue;
+          if (!txt.trim()) continue;
+          const el = n.parentElement;
+          if (!el || !shown(el)) continue;
+          range.selectNodeContents(n);
+          const br = range.getBoundingClientRect();
+          if (!inView(br)) continue;
+          let cs = styles.get(el); if (!cs) { cs = getComputedStyle(el); styles.set(el, cs); }
+          const size = parseFloat(cs.fontSize) * (scope === cur.sec ? z : 1);
+          mg.fillStyle = '#fff';
+          if (size >= 22) {
+            mg.globalAlpha = 1; mg.font = `${cs.fontWeight} ${size}px ${cs.fontFamily}`; mg.textBaseline = 'middle';
+            const re = /\S+/g; let m;
+            while ((m = re.exec(txt))) {
+              range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
+              const r = range.getBoundingClientRect();
+              if (inView(r)) mg.fillText(m[0], r.left, r.top + r.height / 2);
+            }
+          } else {
+            mg.globalAlpha = el.closest('a, button, .mono, label') ? 0.5 : 0.38;
+            for (const r of range.getClientRects()) if (inView(r)) mg.fillRect(r.left, r.top + r.height * 0.3, r.width, r.height * 0.45);
           }
-        } else {
-          mg.globalAlpha = el.closest('a, button, .mono, label') ? 0.5 : 0.38;
-          for (const r of range.getClientRects()) if (inView(r)) mg.fillRect(r.left, r.top + r.height * 0.3, r.width, r.height * 0.45);
         }
-      }
+      });
       mg.globalAlpha = 1;
       const d = mg.getImageData(0, 0, mw, mh).data;
       const ch = new Array(cols * rows), val = new Float32Array(cols * rows);
@@ -1422,57 +1419,93 @@
       return { ch, val };
     };
 
-    const frame = () => new Promise((res) => requestAnimationFrame(res));
-    const paint = (A, B, m, dir, t) => {
+    // disegno a gruppi di colore e intensità: pochi cambi di stato, scorre liscio
+    const LV = 8, buckets = Array.from({ length: LV * 2 }, () => []);
+    const put = (hot, a, ch, x, y) => { const l = Math.max(0, Math.min(LV - 1, Math.round(a * (LV - 1)))); buckets[(hot ? LV : 0) + l].push(ch, x, y); };
+    const band = (front, dir) => {
+      // la riga di scansione che guida il fronte
+      const rr = clamp((front - 0.19) / 0.62, -0.2, 1.2);
+      const y = (dir > 0 ? rr : 1 - rr) * H;
+      if (y < -80 || y > H + 80) return;
+      const g = ctx.createLinearGradient(0, y - 70, 0, y + 70);
+      g.addColorStop(0, 'rgba(61,255,110,0)'); g.addColorStop(0.5, 'rgba(61,255,110,.16)'); g.addColorStop(1, 'rgba(61,255,110,0)');
+      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1;
+      ctx.fillStyle = g; ctx.fillRect(0, y - 70, W, 140);
+      ctx.fillStyle = 'rgba(200,255,214,.35)'; ctx.fillRect(0, y - 0.5, W, 1);
+      ctx.globalCompositeOperation = 'source-over';
+    };
+    // p1: la schermata vecchia si sfalda; p2: la nuova si assesta. Tra le due, caratteri in volo.
+    const paint = (A, B, p1, p2, dir, t) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#010402'; ctx.globalAlpha = 1; ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1; ctx.fillStyle = '#010402'; ctx.fillRect(0, 0, W, H);
       ctx.font = FONT(); ctx.textBaseline = 'top';
+      const thr = dir > 0 ? thrD : thrU;
+      const f1 = p1 * 1.2, f2 = p2 * 1.2, tick = Math.floor(t * 26), drift = -dir * chh;
+      const landing = B && p2 > 0;
       for (let r = 0; r < rows; r++) {
-        const rr = dir > 0 ? r / rows : 1 - r / rows;
-        for (let c = 0; c < cols; c++) {
-          const i = r * cols + c;
-          const k = B ? clamp((m - (rr * 0.55 + hash(c, r) * 0.3)) / 0.15, 0, 1) : 0;
-          let ch, v, hot = false;
-          if (k <= 0) { ch = A.ch[i]; v = A.val[i]; }
-          else if (k < 1) { const a = A.ch[i] !== ' ', b = B.ch[i] !== ' '; if (!a && !b) continue; ch = SCR[Math.floor(hash(c + t * 29, r) * SCR.length)]; v = 0.9; hot = true; }
-          else { ch = B.ch[i]; v = B.val[i]; }
-          if (ch === ' ') continue;
-          ctx.fillStyle = hot || v > 0.82 ? '#eaffef' : '#3dff6e';
-          ctx.globalAlpha = hot ? 0.85 : 0.25 + 0.75 * v;
-          ctx.fillText(ch, c * cw, r * chh);
+        const y0 = r * chh;
+        for (let c = 0, i = r * cols; c < cols; c++, i++) {
+          const th = thr[i], x = c * cw;
+          const a = A.ch[i] !== ' ', b = B ? B.ch[i] !== ' ' : false;
+          if (landing && th < f2 - 0.1) { if (b) put(B.val[i] > 0.82, 0.25 + 0.75 * B.val[i], B.ch[i], x, y0); continue; }
+          if (!landing && th >= f1) { if (a) put(A.val[i] > 0.82, 0.25 + 0.75 * A.val[i], A.ch[i], x, y0); continue; }
+          // in volo: caratteri che si rimescolano e scivolano nel verso del movimento
+          if (!a && !b && !spark[i]) continue;
+          const g = SCR[Math.floor(hash(c + tick, r) * SCR.length)];
+          const front = landing ? th >= f2 - 0.1 && th < f2 : th >= f1 - 0.1;
+          if (front) { put(true, 0.95, g, x, y0 + drift * 0.25 * jit[i]); continue; }
+          const s = landing ? clamp((th - f2) / 0.5, 0, 1) : clamp((f1 - th) / 0.5, 0, 1);
+          put(jit[i] > 0.86, 0.35 + 0.3 * jit[i], g, x, y0 + drift * (0.3 + 0.9 * s) * jit[i]);
         }
       }
+      for (let k = 0; k < buckets.length; k++) {
+        const q = buckets[k]; if (!q.length) continue;
+        ctx.fillStyle = k >= LV ? '#eaffef' : '#3dff6e';
+        ctx.globalAlpha = 0.18 + 0.82 * ((k % LV) / (LV - 1));
+        for (let j = 0; j < q.length; j += 3) ctx.fillText(q[j], q[j + 1], q[j + 2]);
+        q.length = 0;
+      }
+      band(landing ? f2 - 0.05 : f1 - 0.05, dir);
     };
-    const tween = (ms, fn) => new Promise((res) => {
+
+    const OUT = 260, IN = 520, FADE = 280, COVER = 120;
+    const morph = (i, dir) => new Promise((done) => {
+      size();
+      const A = capture();
+      let B = null, swapped = false, sinceSwap = 0, tIn = 0, tFade = 0;
       const t0 = performance.now();
-      const step = (now) => { const k = clamp((now - t0) / ms, 0, 1); fn(k, now / 1000); if (k < 1) requestAnimationFrame(step); else res(); };
+      cv.style.opacity = 0; cv.style.display = 'block';
+      const step = (now) => {
+        const e = now - t0;
+        if (!swapped && e >= COVER) { swapped = true; show(i); }
+        else if (swapped && !B && ++sinceSwap >= 2) B = capture();   // le tele nuove hanno già disegnato
+        if (B && !tIn && e >= OUT) tIn = now;
+        const p1 = clamp(e / OUT, 0, 1), p2 = tIn ? clamp((now - tIn) / IN, 0, 1) : 0;
+        if (p2 >= 1 && !tFade) { tFade = now; enter(cur.sec, dir); }
+        const fade = tFade ? clamp((now - tFade) / FADE, 0, 1) : 0;
+        cv.style.opacity = tFade ? 1 - fade * fade : clamp(e / COVER, 0, 1);
+        paint(A, B, p1, p2, dir, now / 1000);
+        if (fade < 1) requestAnimationFrame(step);
+        else { cv.style.display = 'none'; done(); }
+      };
       requestAnimationFrame(step);
     });
 
-    const morph = async (i, dir) => {
-      size();
-      const A = capture();
-      cv.style.opacity = 0; cv.style.display = 'block';
-      await tween(170, (k, t) => { paint(A, null, 0, dir, t); cv.style.opacity = k; });
-      show(i);
-      await frame(); await frame(); await frame(); await frame();
-      const B = capture();
-      await tween(620, (k, t) => paint(A, B, k * 1.0 + 0.0001, dir, t));
-      await tween(260, (k, t) => { paint(A, B, 1.2, dir, t); cv.style.opacity = 1 - k; });
-      cv.style.display = 'none';
-    };
-
+    // durante l'effetto i comandi non si perdono: il passo successivo parte appena finisce
+    let pending = 0;
     const goTo = async (i) => {
       i = clamp(i, 0, pages.length - 1);
-      if (busy || i === idx) return;
+      if (i === idx) return;
+      if (busy) { pending = i > idx ? 1 : -1; return; }
       busy = true;
       await morph(i, i > idx ? 1 : -1);
       busy = false; stepAt = performance.now();
+      if (pending) { const d = pending; pending = 0; go(d); }
     };
-    const go = (d) => goTo(idx + d);
+    const go = (d) => { if (busy) { pending = d; return; } goTo(idx + d); };
 
     /* ---- comandi: rotella, tasti, tocco, link interni ---- */
-    let lastWheel = 0, stepAt = 0, gestureUsed = false;
+    let lastWheel = 0, stepAt = 0, gestureUsed = false, lastAbs = 0;
     const blocked = () => body.classList.contains('is-booting') || $('#navLinks').classList.contains('is-open');
     const typing = (t) => t && t.closest && t.closest('input, textarea, select, [contenteditable]');
     addEventListener('wheel', (e) => {
@@ -1480,19 +1513,20 @@
       const ta = e.target.closest && e.target.closest('textarea');
       if (ta && ta.scrollHeight > ta.clientHeight) return;
       e.preventDefault();
-      const now = performance.now(), gap = now - lastWheel; lastWheel = now;
-      if (gap > 160) gestureUsed = false;                                   // gesto nuovo
-      if (Math.abs(e.deltaY) < 4 || busy) return;
-      // un passo per gesto; la rotella a scatti (colpi forti) può proseguire dopo una pausa
-      if (gestureUsed && !(Math.abs(e.deltaY) >= 40 && now - stepAt > 350)) return;
+      const now = performance.now(), gap = now - lastWheel, abs = Math.abs(e.deltaY);
+      lastWheel = now;
+      // gesto nuovo: dopo una pausa, oppure una spinta che riparte mentre l'inerzia si spegneva
+      if (gap > 160 || (abs > 30 && abs > lastAbs * 2.2 && lastAbs < 14)) gestureUsed = false;
+      lastAbs = abs;
+      if (abs < 4 || gestureUsed) return;
       gestureUsed = true;
       go(e.deltaY > 0 ? 1 : -1);
     }, { passive: false });
     addEventListener('keydown', (e) => {
       if (blocked() || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
-      if (k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) { e.preventDefault(); go(1); }
-      else if (k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey)) { e.preventDefault(); go(-1); }
+      if (k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) { e.preventDefault(); if (!e.repeat || !busy) go(1); }
+      else if (k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey)) { e.preventDefault(); if (!e.repeat || !busy) go(-1); }
       else if (k === 'Home') { e.preventDefault(); goTo(0); }
       else if (k === 'End') { e.preventDefault(); goTo(pages.length - 1); }
     });
@@ -1502,7 +1536,7 @@
     addEventListener('touchend', (e) => {
       if (ty === null || blocked()) return;
       const dy = ty - e.changedTouches[0].clientY; ty = null;
-      if (Math.abs(dy) > 45) go(dy > 0 ? 1 : -1);
+      if (Math.abs(dy) > 40) go(dy > 0 ? 1 : -1);
     });
     document.addEventListener('click', (e) => {
       const a = e.target.closest('a[href^="#"]');
@@ -1512,13 +1546,7 @@
       const i = el ? pages.findIndex((p) => p.sec === el || p.sec.contains(el)) : 0;
       if (i < 0) return;
       e.preventDefault();
-      goTo(i);
-    });
-    // se il fuoco della tastiera finisce in un'altra schermata (tab), si va lì
-    document.addEventListener('focusin', (e) => {
-      if (busy || !pages.length || (cur && cur.sec.contains(e.target))) return;
-      const i = pages.findIndex((p) => p.sec.contains(e.target) && !(p.off || []).some((o) => o.contains(e.target)));
-      if (i >= 0) show(i);
+      if (!busy) goTo(i);
     });
 
     build();
