@@ -756,3 +756,63 @@ html.is-stepped .manifesto__text .w { transition-delay: calc(var(--i, 0) * 16ms)
 .morph { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 95; pointer-events: none; display: none; }
 .nav__pager { margin-right: 10px; color: var(--paper-faint); }
 .nav__pager:empty { display: none; }
+
+/* una sezione intera per schermata: niente scorrimento, niente pezzi tagliati */
+html.is-paged, html.is-paged body { height: 100%; overflow: hidden; }
+/* le schermate non visibili restano composte fuori campo: le tele mantengono le misure e si fermano */
+html.is-paged main > :not(.is-cur), html.is-paged .footer:not(.is-cur) {
+  position: fixed !important; top: 0; left: 0; width: 100%; margin: 0;
+  visibility: hidden; pointer-events: none; transform: translateX(-300vw);
+}
+html.is-paged .pg-off { display: none !important; }
+html.is-paged main {
+  height: 100svh; box-sizing: border-box; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: var(--nav-h, 72px) 0 12px;
+}
+html.is-paged.is-full main { display: block; padding: 0; }
+html.is-paged.is-foot main { display: none; }
+html.is-paged main > section { flex: none; }
+html.is-paged main > section:not(.hero):not(.origin):not(.man) { padding-block: 0; }
+html.is-paged .ribbon.is-cur { margin-bottom: auto; }
+html.is-paged .ribbon.is-cur + .manifesto { margin-bottom: auto; }
+html.is-paged .origin, html.is-paged .man { height: 100svh; border-top: 0; }
+html.is-paged .section-head { margin-bottom: clamp(20px, 4.5vh, 56px); }
+html.is-paged .work__grid .win:nth-child(even) { transform: none; }
+html.is-paged .ideas__pick { margin-top: 18px; }
+html.is-paged .ideas__scope { width: min(100%, 860px, calc(100svh - var(--nav-h, 72px) - 250px)); min-width: 240px; }
+html.is-paged .footer.is-cur {
+  height: 100svh; box-sizing: border-box; border-top: 0;
+  display: flex; flex-direction: column; justify-content: center; gap: 24px;
+  padding: var(--nav-h, 72px) 0 24px;
+}
+@media (min-width: 900px) {
+  /* i quattro progetti in una riga */
+  html.is-paged .work__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html.is-paged .work .win__info h3 { font-size: 22px; }
+}
+/* le finestre dei lavori: il contenuto segue la loro larghezza */
+html.is-paged .work .win__body { container-type: inline-size; }
+html.is-paged .work .chrome { font-size: 28cqw; }
+html.is-paged .work .crt__big { font-size: 14cqw; }
+html.is-paged .work .crt__line { font-size: 4.2cqw; }
+html.is-paged .work .poster { font-size: 22cqw; }
+html.is-paged .work .vis__sub { font-size: max(8px, 4cqw); }
+@media (max-width: 899px) {
+  html.is-paged .work__grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+  html.is-paged .work .win__name { font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html.is-paged .work .win__btns { display: none; }
+  html.is-paged .work .win__info { padding: 10px; }
+  html.is-paged .work .win__info h3 { font-size: 17px; }
+  html.is-paged .work .win__info p { font-size: 9px; }
+}
+/* servizi: le sei righe in una schermata sola */
+html.is-paged .wave-row__t { font-size: clamp(28px, 3vw, 46px); }
+@media (min-width: 900px) { html.is-paged .wave-row { padding: 14px 0; } }
+@media (max-width: 899px) {
+  html.is-paged .wave-row { padding: 16px 0; }
+  html.is-paged .wave-row__w { display: none; }
+  html.is-paged .section-head__note { font-size: 13px; }
+  html.is-paged .hero { padding-top: 76px; padding-bottom: 18px; }
+  html.is-paged .hero__mark { width: min(70vw, 34svh); margin: 4px auto 8px; }
+}

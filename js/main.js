@@ -85,7 +85,7 @@
   toggle.addEventListener('click', () => setMenu(toggle.getAttribute('aria-expanded') !== 'true'));
   $$('a', links).forEach((a) => a.addEventListener('click', () => setMenu(false)));
   addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
-  const onScrollNav = () => nav.classList.toggle('is-scrolled', scrollY > 40);
+  const onScrollNav = () => nav.classList.toggle('is-scrolled', scrollY > 40 || document.documentElement.classList.contains('is-deep'));
   addEventListener('scroll', onScrollNav, { passive: true }); onScrollNav();
 
   const navMap = new Map($$('a', links).map((a) => [a.getAttribute('href').slice(1), a]));
@@ -877,7 +877,8 @@
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const t = now / 1000;
       const rect = sec.getBoundingClientRect();
-      const q = clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
+      if (sec.__reset) { qs = 0; sec.__reset = false; }
+      const q = document.documentElement.classList.contains('is-paged') ? (sec.classList.contains('is-cur') ? 1 : 0) : clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
       // scroll ammortizzato: la rotella non produce scatti
       qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * (STEPPED ? 1.5 : 7)));
       const u = smooth(0.1, 0.84, qs);           // un'unica trasformazione Calabria → mondo
@@ -1094,7 +1095,8 @@
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const t = now / 1000;
       const rect = sec.getBoundingClientRect();
-      const q = clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
+      if (sec.__reset) { qs = 0; sec.__reset = false; }
+      const q = document.documentElement.classList.contains('is-paged') ? (sec.classList.contains('is-cur') ? 1 : 0) : clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
       qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * (STEPPED ? 1.5 : 7)));
       const u = reduce ? 1 : smooth(0.06, 0.86, qs);
 
@@ -1254,36 +1256,84 @@
   /* ---------- schermate: il sito non scorre, si riforma in ASCII ---------- */
   if (STEPPED) (() => {
     const root = document.documentElement;
-    const NAV_H = 72;
+    root.classList.add('is-paged');
     $$('.reveal').forEach((el) => el.classList.add('in'));
-    const pager = $('#pager');
-
-    // le schermate: inizio di ogni sezione, più passi dentro quelle lunghe
-    let snaps = [], idx = 0, busy = false;
-    const maxY = () => root.scrollHeight - innerHeight;
-    const topOf = (el) => el.getBoundingClientRect().top + scrollY;
-    const build = () => {
-      const vh = innerHeight, list = [];
-      const add = (y, sec, sticky) => { y = Math.round(clamp(y, 0, maxY())); if (!list.length || y - list[list.length - 1].y > 40) list.push({ y, sec, sticky }); };
-      $$('main > section').forEach((sec) => {
-        const top = topOf(sec), h = sec.offsetHeight;
-        if (sec.id === 'top') { add(0, sec); return; }
-        if (sec.matches('.origin, .man')) { add(top, sec, true); add(top + h - vh, sec, true); return; }
-        const prev = sec.previousElementSibling;
-        let y = (prev && prev.matches('.ribbon') ? topOf(prev) : top) - NAV_H;
-        add(y, sec);
-        const last = top + h - vh;
-        while (y + vh * 0.8 < last - vh * 0.15) { y += vh * 0.8; add(y, sec); }
-        if (last - y > vh * 0.15) add(last, sec);
-      });
-      add(maxY(), $('#contatti'));
-      snaps = list;
-      idx = nearest();
-      pagerText();
+    const pager = $('#pager'), mainEl = $('main'), ribbon = $('.ribbon'), footer = $('.footer');
+    const FULL = ['top', 'origine', 'fondatore'];             // schermate a tutto schermo, già composte
+    const UNITS = {                                           // blocchi interi in cui si può dividere una sezione
+      servizi: '.spectrum__list > li',
+      lavori: '.work__grid > .win',
+      idee: '.ideas__scope, .ideas__console',
+      contatti: '.contact__intro, .contact > .form',
     };
-    const nearest = () => { let b = 0; snaps.forEach((sn, i) => { if (Math.abs(sn.y - scrollY) < Math.abs(snaps[b].y - scrollY)) b = i; }); return b; };
-    const pagerText = () => { if (pager) pager.textContent = `${String(idx + 1).padStart(2, '0')}/${String(snaps.length).padStart(2, '0')}`; };
-    const jump = (y) => scrollTo({ top: y, behavior: 'instant' });
+
+    // ogni schermata è una sezione intera (o un gruppo di suoi blocchi interi)
+    let pages = [], idx = 0, busy = false, cur = null;
+    const screens = () => [...$$('main > section'), footer];
+    const apply = (pg) => {
+      screens().forEach((sc) => { sc.classList.toggle('is-cur', sc === pg.sec); if (sc !== pg.sec) sc.style.zoom = ''; });
+      if (ribbon) ribbon.classList.toggle('is-cur', pg.sec.id === 'manifesto');
+      $$('.pg-off').forEach((el) => el.classList.toggle('pg-off', false));
+      (pg.off || []).forEach((el) => el.classList.add('pg-off'));
+      root.classList.toggle('is-full', FULL.includes(pg.sec.id));
+      root.classList.toggle('is-foot', pg.sec === footer);
+      root.classList.toggle('is-deep', pg !== pages[0]);
+      pg.sec.style.zoom = pg.zoom === 1 ? '' : pg.zoom;
+      cur = pg;
+    };
+    const room = (sec) => {
+      const navH = $('#nav').offsetHeight;
+      const rib = sec.id === 'manifesto' && ribbon ? ribbon.offsetHeight : 0;
+      return innerHeight - navH - rib - 24;
+    };
+    const fit = (sec, avail) => { const h = sec.getBoundingClientRect().height; return h <= avail ? 1 : Math.max(0.6, avail / h); };
+    const build = () => {
+      const keep = cur;
+      const list = [];
+      root.style.setProperty('--nav-h', $('#nav').offsetHeight + 'px');
+      screens().forEach((sec) => {
+        if (FULL.includes(sec.id)) { apply({ sec, zoom: 1 }); list.push({ sec, zoom: sec.id === 'top' ? fit(sec, innerHeight) : 1 }); return; }
+        const probe = (off) => { apply({ sec, off, zoom: 1 }); return sec.getBoundingClientRect().height; };
+        const avail = room(sec);
+        const units = UNITS[sec.id] ? [...$$(UNITS[sec.id], sec)] : [];
+        const head = $('.section-head', sec);
+        const whole = probe([]);
+        // sta tutta, o basta stringerla un poco
+        if (!units.length || whole * 0.8 <= avail) { list.push({ sec, off: [], zoom: Math.max(0.6, Math.min(1, avail / whole)) }); return; }
+        // altrimenti si divide in blocchi interi, senza mai tagliarne uno
+        const groups = []; let g = [];
+        const hidden = (grp) => units.filter((x) => !grp.includes(x)).concat(groups.length && head ? [head] : []);
+        units.forEach((u) => {
+          if (!g.length || probe(hidden([...g, u])) <= avail) g.push(u);
+          else { groups.push(g); g = [u]; }
+        });
+        if (g.length) groups.push(g);
+        // a parità di schermate, blocchi distribuiti in modo uniforme
+        if (groups.length > 1) {
+          const n = groups.length, even = [];
+          units.forEach((u, k) => { const gi = Math.floor(k * n / units.length); (even[gi] = even[gi] || []).push(u); });
+          const ok = even.every((grp, gi) => probe(units.filter((x) => !grp.includes(x)).concat(gi && head ? [head] : [])) <= avail);
+          if (ok) groups.splice(0, n, ...even);
+        }
+        groups.forEach((grp, gi) => {
+          const off = units.filter((x) => !grp.includes(x)).concat(gi && head ? [head] : []);
+          probe(off);
+          list.push({ sec, off, zoom: fit(sec, avail), part: gi + 1 });
+        });
+      });
+      pages = list;
+      let i = keep ? pages.findIndex((p) => p.sec === keep.sec && (p.part || 1) === (keep.part || 1)) : 0;
+      if (i < 0) i = Math.max(0, pages.findIndex((p) => p.sec === keep.sec));
+      show(i);
+    };
+    const pagerText = () => { if (pager) pager.textContent = `${String(idx + 1).padStart(2, '0')}/${String(pages.length).padStart(2, '0')}`; };
+    const show = (i) => {
+      const prev = cur && cur.sec;
+      if (prev && prev !== pages[i].sec) prev.__reset = true;     // Calabria e ritratto ripartono da capo
+      apply(pages[i]); idx = i; pagerText();
+      scrollTo(0, 0);
+      dispatchEvent(new Event('scroll'));
+    };
 
     /* ---- l'effetto: la schermata diventa caratteri, i caratteri diventano la schermata nuova ---- */
     const cv = document.createElement('canvas');
@@ -1399,13 +1449,13 @@
       requestAnimationFrame(step);
     });
 
-    const morph = async (y, dir) => {
+    const morph = async (i, dir) => {
       size();
       const A = capture();
       cv.style.opacity = 0; cv.style.display = 'block';
       await tween(170, (k, t) => { paint(A, null, 0, dir, t); cv.style.opacity = k; });
-      jump(y);
-      await frame(); await frame(); await frame();
+      show(i);
+      await frame(); await frame(); await frame(); await frame();
       const B = capture();
       await tween(620, (k, t) => paint(A, B, k * 1.0 + 0.0001, dir, t));
       await tween(260, (k, t) => { paint(A, B, 1.2, dir, t); cv.style.opacity = 1 - k; });
@@ -1413,13 +1463,10 @@
     };
 
     const goTo = async (i) => {
-      i = clamp(i, 0, snaps.length - 1);
+      i = clamp(i, 0, pages.length - 1);
       if (busy || i === idx) return;
-      const from = snaps[idx], to = snaps[i], dir = i > idx ? 1 : -1;
-      idx = i; pagerText();
       busy = true;
-      if (from.sticky && to.sticky && from.sec === to.sec) { jump(to.y); await new Promise((r) => setTimeout(r, 700)); }
-      else await morph(to.y, dir);
+      await morph(i, i > idx ? 1 : -1);
       busy = false; stepAt = performance.now();
     };
     const go = (d) => goTo(idx + d);
@@ -1447,7 +1494,7 @@
       if (k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) { e.preventDefault(); go(1); }
       else if (k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey)) { e.preventDefault(); go(-1); }
       else if (k === 'Home') { e.preventDefault(); goTo(0); }
-      else if (k === 'End') { e.preventDefault(); goTo(snaps.length - 1); }
+      else if (k === 'End') { e.preventDefault(); goTo(pages.length - 1); }
     });
     let ty = null;
     addEventListener('touchstart', (e) => { ty = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
@@ -1462,19 +1509,21 @@
       if (!a) return;
       const id = a.getAttribute('href').slice(1);
       const el = id && id !== 'top' ? document.getElementById(id) : null;
-      const i = el ? snaps.findIndex((sn) => sn.sec === el || el.contains(sn.sec) || sn.sec.contains(el)) : 0;
+      const i = el ? pages.findIndex((p) => p.sec === el || p.sec.contains(el)) : 0;
       if (i < 0) return;
       e.preventDefault();
       goTo(i);
     });
-    // se qualcosa sposta la pagina da solo (tab, campi del modulo), si riallinea il contatore
-    addEventListener('scroll', () => { if (!busy) { const n = nearest(); if (n !== idx) { idx = n; pagerText(); } } }, { passive: true });
+    // se il fuoco della tastiera finisce in un'altra schermata (tab), si va lì
+    document.addEventListener('focusin', (e) => {
+      if (busy || !pages.length || (cur && cur.sec.contains(e.target))) return;
+      const i = pages.findIndex((p) => p.sec.contains(e.target) && !(p.off || []).some((o) => o.contains(e.target)));
+      if (i >= 0) show(i);
+    });
 
     build();
-    if (location.hash) { const el = document.getElementById(location.hash.slice(1)); const i = el ? snaps.findIndex((sn) => sn.sec === el) : -1; if (i >= 0) { idx = i; jump(snaps[i].y); pagerText(); } }
-    else jump(snaps[idx].y);
-    const rebuild = () => { const cur = snaps[idx]; build(); const i = snaps.findIndex((sn) => sn.sec === cur.sec); idx = i >= 0 ? i : nearest(); jump(snaps[idx].y); pagerText(); };
-    document.fonts && document.fonts.ready.then(rebuild);
-    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(rebuild, 200); });
+    if (location.hash) { const el = document.getElementById(location.hash.slice(1)); const i = el ? pages.findIndex((p) => p.sec === el || p.sec.contains(el)) : -1; if (i >= 0) show(i); }
+    document.fonts && document.fonts.ready.then(build);
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(build, 200); });
   })();
 })();
