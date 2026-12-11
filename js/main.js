@@ -212,10 +212,10 @@
       const guide = fadeIn * (1 - smooth(2.6, 4, T)) + es * 0.6;
       if (guide > 0.01) {
         g.lineWidth = 1;
-        g.strokeStyle = `rgba(255,245,233,${0.16 * guide})`;
+        g.strokeStyle = `rgba(61,255,110,${0.2 * guide})`;
         g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, H); g.stroke();
         g.beginPath(); g.arc(cx, cy - U * 0.05, U * 0.56, 0, TAU); g.stroke();
-        g.strokeStyle = `rgba(255,84,24,${0.55 * guide})`;
+        g.strokeStyle = `rgba(200,255,214,${0.45 * guide})`;
         g.beginPath(); g.arc(cx, cy + U * 0.04, U * 0.47, 0, TAU); g.stroke();
       }
 
@@ -274,20 +274,20 @@
         const a = fadeIn * vanish * b * lerp(0.9, 0.7, es) * (0.72 + 0.28 * Math.sin(TT * 3 + p.tw));
         if (a < 0.02) continue;
         const hot = p.orbit && w2 > 0.2 || (!p.jet && p.rr < 0.6 && w1 < 0.5);
-        g.fillStyle = hot ? `rgba(255,${p.orbit ? 84 : 70},${p.orbit ? 24 : 60},${a})` : `rgba(255,245,233,${a})`;
+        g.fillStyle = hot ? `rgba(225,255,232,${a})` : `rgba(61,255,110,${a})`;
         g.fillRect(x, y, 1.4, 1.4);
       }
 
-      // il fotone: un grumo di luce arancione che corre sull'orbita della f
+      // il fotone: un grumo di luce verde che corre sull'orbita della f
       const ph = smooth(4.2, 5, T) * (1 - smooth(HOLD, HOLD + 0.5, T)) * (1 - es);
       if (ph > 0.02) {
         const oa = TT * (TAU / 6), px = cx + Math.cos(oa) * 159 * s, py = cy + Math.sin(oa) * 12 * s;
         const gr = g.createRadialGradient(px, py, 0, px, py, 26 * s + 8);
-        gr.addColorStop(0, `rgba(255,150,90,${0.9 * ph})`); gr.addColorStop(0.35, `rgba(255,84,24,${0.45 * ph})`); gr.addColorStop(1, 'rgba(255,84,24,0)');
+        gr.addColorStop(0, `rgba(230,255,236,${0.9 * ph})`); gr.addColorStop(0.35, `rgba(61,255,110,${0.45 * ph})`); gr.addColorStop(1, 'rgba(61,255,110,0)');
         g.fillStyle = gr; g.beginPath(); g.arc(px, py, 26 * s + 8, 0, TAU); g.fill();
         for (let i = 0; i < 40; i++) {
           const r = Math.abs(Math.sin(i * 12.9898 + TT * 3)) * 9 * s + 1, q = i * 2.4 + TT * 4;
-          g.fillStyle = `rgba(255,${120 + (i % 3) * 40},${60 + (i % 2) * 40},${ph * 0.9})`;
+          g.fillStyle = `rgba(${150 + (i % 3) * 40},255,${170 + (i % 2) * 40},${ph * 0.9})`;
           g.fillRect(px + Math.cos(q) * r, py + Math.sin(q) * r * 0.8, 1.4, 1.4);
         }
       }
@@ -295,7 +295,7 @@
       // letture di strumento attorno al segno
       const hud = fadeIn * 0.5 * (1 - es) * (1 - smooth(HOLD + OUT * 0.6, CYCLE, T));
       if (hud > 0.02 && W > 600) {
-        g.font = '10px "Geist Mono", monospace'; g.fillStyle = `rgba(255,245,233,${hud})`;
+        g.font = '10px "Geist Mono", monospace'; g.fillStyle = `rgba(61,255,110,${hud * 1.3})`;
         const phase = T < 1.6 ? 'disco' : T < 2.9 ? 'sfera' : T < 4.4 ? 'messa a fuoco' : T < HOLD ? 'f' : 'dissolvenza';
         g.textAlign = 'left';
         g.fillText(`particelle ${N} · ciclo ${String(Math.floor(TT / CYCLE) + 1).padStart(2, '0')}`, mx0, my0 + mh * 0.06);
@@ -304,7 +304,7 @@
         g.fillText(`coerenza ${String(Math.round((coh / N) * 100)).padStart(3, '0')}%`, mx0 + mw, cy - U * 0.62);
         g.fillText('orbita · 6 s', mx0 + mw, cy - U * 0.62 + 14);
         g.textAlign = 'left';
-        g.fillText('fotone · #ff5418', mx0, my0 + mh * 0.95);
+        g.fillText('fotone · #3dff6e', mx0, my0 + mh * 0.95);
       }
     };
 
@@ -554,9 +554,9 @@
 
     // il titolo, scritto nel radar
     const title = (lit) => {
-      const fs = R * 0.24, y1 = c - fs * 0.5, y2 = c + fs * 0.48;
+      const fs = R * 0.29, y1 = c - fs * 0.42, y2 = c + fs * 0.44;
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      ctx.font = `${fs}px "Instrument Serif", serif`;
+      ctx.font = `${fs}px "VT323", monospace`;
       const l1 = 'Il radar', l2a = 'delle ', l2b = 'idee.';
       const w1 = ctx.measureText(l1).width, wa = ctx.measureText(l2a).width, w2 = wa + ctx.measureText(l2b).width;
       const x1 = c - w1 / 2, x2 = c - w2 / 2;
@@ -567,12 +567,10 @@
       };
       if (lit) {
         ctx.save(); ctx.shadowColor = 'rgba(61,255,110,.95)'; ctx.shadowBlur = fs * 0.35;
-        pass(0, 1, '#c9ffd6', '#ffd2bd'); ctx.restore(); ctx.globalAlpha = 1; return;
+        pass(0, 1, '#f2fff5', '#eaffef'); ctx.restore(); ctx.globalAlpha = 1; return;
       }
-      pass(-1.5, 0.5, 'rgb(255,50,40)', 'rgb(255,50,40)');
-      pass(1.5, 0.4, 'rgb(0,230,210)', 'rgb(0,230,210)');
-      ctx.save(); ctx.shadowColor = 'rgba(255,84,24,.5)'; ctx.shadowBlur = 0;
-      pass(0, 1, '#fff5e9', '#ff5418'); ctx.restore();
+      ctx.save(); ctx.shadowColor = 'rgba(61,255,110,.6)'; ctx.shadowBlur = fs * 0.18;
+      pass(0, 1, '#c8ffd6', '#3dff6e'); ctx.restore();
       ctx.globalAlpha = 1;
       // didascalie in mono, sopra e sotto
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -637,14 +635,14 @@
         const [x, y] = pos(b), age = t - b.hit;
         const on = b === sel, hv = b === hover;
         const k = Math.max(0.22, Math.exp(-age / 1.9));
-        const col = on ? '255,84,24' : '120,255,150';
+        const col = on ? '235,255,240' : '120,255,150';
         const gr = ctx.createRadialGradient(x, y, 0, x, y, 16);
         gr.addColorStop(0, `rgba(${col},${0.9 * k})`); gr.addColorStop(1, `rgba(${col},0)`);
         ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, 16, 0, TAU); ctx.fill();
-        ctx.fillStyle = on ? '#ff7a2e' : `rgba(220,255,228,${0.5 + 0.5 * k})`;
+        ctx.fillStyle = on ? '#ffffff' : `rgba(220,255,228,${0.5 + 0.5 * k})`;
         ctx.beginPath(); ctx.arc(x, y, on || hv ? 4 : 3, 0, TAU); ctx.fill();
         if (age < 0.9) { ctx.strokeStyle = `rgba(${col},${1 - age / 0.9})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 5 + age * 34, 0, TAU); ctx.stroke(); }
-        if (on) brackets(x, y, 14, '#ff5418');
+        if (on) brackets(x, y, 14, '#eaffef');
         // il testo va verso il centro, così non esce dal cerchio
         const inward = x > c;
         ctx.textAlign = inward ? 'right' : 'left';
@@ -654,9 +652,9 @@
           const lines = wrap(b.text, S < 520 ? 16 : 22);
           const top = y - ((lines.length + 1) * fs * 1.25) / 2 + fs * 0.6;
           ctx.globalAlpha = on || hv ? 1 : flash;
-          ctx.fillStyle = on ? 'rgba(255,84,24,.85)' : 'rgba(61,255,110,.8)';
+          ctx.fillStyle = on ? 'rgba(235,255,240,.95)' : 'rgba(61,255,110,.8)';
           ctx.fillText(code(b), lx, top);
-          ctx.fillStyle = on ? '#ffb08a' : '#dfffe6';
+          ctx.fillStyle = on ? '#ffffff' : '#dfffe6';
           lines.forEach((ln, i) => ctx.fillText(ln, lx, top + (i + 1) * fs * 1.25));
           ctx.globalAlpha = 1;
         } else {
@@ -743,8 +741,8 @@
         p.rot = angLerp(p.rot, want, 0.12);
         const c = Math.cos(p.rot) * p.sc * dpr, s = Math.sin(p.rot) * p.sc * dpr;
         ctx.setTransform(c, s, -s, c, p.x * dpr, p.y * dpr);
-        ctx.fillStyle = p.hot ? '#ff5418' : '#fff5e9';
-        ctx.strokeStyle = p.hot ? '#3a0f00' : '#050505';
+        ctx.fillStyle = p.hot ? '#eaffef' : '#22a847';
+        ctx.strokeStyle = p.hot ? '#0b3a18' : '#010402';
         ctx.fill(ARROW); ctx.stroke(ARROW);
       }
       if (running && !reduce) requestAnimationFrame(frame);
@@ -846,7 +844,7 @@
 
     const RAMP = ' .:-=+*#%@';
     const hash = (a, b) => { const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return s - Math.floor(s); };
-    const C_GREEN = '#3dff6e', C_CAL = '#c8ffd6', C_ORANGE = '#ff5418', C_PAPER = '#fff5e9';
+    const C_GREEN = '#3dff6e', C_CAL = '#c8ffd6', C_ORANGE = '#f2fff5', C_PAPER = '#8dffaa';
 
     let W = 0, H = 0, dpr = 1, fs = 16, cw = 8, chh = 16, cols = 0, rows = 0, gx0 = 0, gy0 = 0;
     let cx = 0, cy = 0, R0 = 1, Rw = 1;
@@ -1016,7 +1014,7 @@
         ctx.textAlign = 'center';
       }
 
-      // "sei qui": anello arancione sulla Calabria, la segue fino al globo
+      // "sei qui": anello chiaro sulla Calabria, la segue fino al globo
       const hW = fwd(HOME[0], HOME[1], Rw, LAT_W, HOME[0] - spin);
       const hx = lerp(cx, cx + hW[0], e0), hy = lerp(cy, cy + hW[1], e0);
       if (!live || hW[2] > 0.15) {
@@ -1050,6 +1048,66 @@
     whenVisible(sec, (v) => { if (v && !running) { running = true; last = performance.now(); requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
     draw();
   })();
+
+  /* ---------- footer: "fotonica" in caratteri ASCII ---------- */
+  const fa = $('#footerAscii');
+  if (fa) {
+    const RAMPF = ' .:-=+*#%@';
+    let grid = [], fw = 0;
+    const render = (hi) => {
+      fa.innerHTML = grid.map((row, y) => row.map((ch, x) => {
+        const e = ch.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        return hi && hi(x, y) && ch !== ' ' ? `<b>${e}</b>` : e;
+      }).join('')).join('\n');
+    };
+    const build = () => {
+      const W = fa.clientWidth - parseFloat(getComputedStyle(fa).paddingLeft) * 2;
+      if (W <= 0 || W === fw) return; fw = W;
+      const cols = W < 560 ? 64 : W < 1000 ? 96 : 132;
+      const fsz = W / (cols * 0.6);
+      fa.style.fontSize = fsz + 'px';
+      const rows = Math.round(cols * 0.6 * 0.26);
+      const sub = 4, cw = cols * sub, ch = rows * sub;
+      const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+      const g = cv.getContext('2d');
+      // ogni cella è alta il doppio di quanto è larga (0.6 : 1): il testo si schiaccia per compensare
+      g.save(); g.scale(1, 0.6);
+      let size = ch / 0.6 * 1.25;
+      g.font = `${size}px "VT323", monospace`;
+      const tw = g.measureText('fotonica').width;
+      if (tw > cw * 0.96) { size *= (cw * 0.96) / tw; g.font = `${size}px "VT323", monospace`; }
+      g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('fotonica', cw / 2, (ch / 0.6) / 2 + size * 0.04);
+      g.restore();
+      const d = g.getImageData(0, 0, cw, ch).data;
+      grid = [];
+      for (let y = 0; y < rows; y++) {
+        const row = [];
+        for (let x = 0; x < cols; x++) {
+          let sum = 0;
+          for (let yy = 0; yy < sub; yy++) for (let xx = 0; xx < sub; xx++) sum += d[((y * sub + yy) * cw + x * sub + xx) * 4 + 3];
+          const v = sum / (sub * sub * 255);
+          row.push(v < 0.06 ? ' ' : RAMPF[Math.min(RAMPF.length - 1, 1 + Math.floor(v * (RAMPF.length - 1)))]);
+        }
+        grid.push(row);
+      }
+      render();
+    };
+    (document.fonts ? document.fonts.load('40px "VT323"') : Promise.resolve()).then(build, build);
+    let ft; addEventListener('resize', () => { clearTimeout(ft); ft = setTimeout(build, 200); });
+    if (!reduce) {
+      // una riga di scansione attraversa la scritta e la riaccende
+      let on = false, t0 = 0;
+      const tick = (now) => {
+        if (!on) return;
+        if (!t0) t0 = now;
+        const rows = grid.length, pos = (((now - t0) / 1000) * 6) % (rows + 14) - 4;
+        render((x, y) => Math.abs(y - pos) < 0.9 || Math.random() < 0.004);
+        setTimeout(() => requestAnimationFrame(tick), 70);
+      };
+      whenVisible(fa, (v) => { if (v && !on) { on = true; requestAnimationFrame(tick); } else if (!v) on = false; });
+    }
+  }
 
   /* ---------- modulo contatti → mailto ---------- */
   const form = $('#contactForm');
