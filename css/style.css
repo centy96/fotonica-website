@@ -855,3 +855,8 @@ html.is-paged .is-enter [data-k] {
   html.is-paged .wave-row__t { font-size: clamp(26px, 2.8vw, 36px); }
   html.is-paged .wave-row__w { height: 28px; }
 }
+
+/* il nastro non si schiaccia; il manifesto occupa tutta la schermata (corpo calcolato) */
+html.is-paged .ribbon { flex: none; }
+html.is-paged .manifesto__text { max-width: none; margin-left: 0; text-wrap: pretty; }
+html.is-paged .manifesto .label { margin-bottom: 14px; }

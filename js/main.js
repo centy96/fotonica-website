@@ -1287,12 +1287,24 @@
       const rib = sec.id === 'manifesto' && ribbon ? ribbon.offsetHeight : 0;
       return innerHeight - navEl.offsetHeight - rib - 24;
     };
+    // il manifesto riempie la schermata: il corpo più grande con cui il testo ci sta tutto
+    const fill = (sec, avail) => {
+      const t = $('#manifestoText');
+      let lo = 14, hi = 240;
+      for (let k = 0; k < 16; k++) {
+        const mid = (lo + hi) / 2;
+        t.style.fontSize = mid + 'px';
+        if (sec.getBoundingClientRect().height <= avail) lo = mid; else hi = mid;
+      }
+      t.style.fontSize = Math.floor(lo) + 'px';
+    };
     const build = () => {
       const keep = cur && cur.sec;
       root.style.setProperty('--nav-h', navEl.offsetHeight + 'px');
       pages = screens().map((sec) => {
         apply({ sec, zoom: 1 });
         if (sec.id === 'origine' || sec.id === 'fondatore') return { sec, zoom: 1 };
+        if (sec.id === 'manifesto') fill(sec, room(sec));
         const h = sec.getBoundingClientRect().height, avail = room(sec);
         return { sec, zoom: h > avail + 1 ? Math.max(0.5, avail / h) : 1 };
       });
