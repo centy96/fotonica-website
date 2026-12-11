@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261211c">
+  <link rel="stylesheet" href="css/style.css?v=20261211d">
 </head>
 <body>
 
@@ -73,7 +73,8 @@
       <a href="#metodo"><span class="mono">03</span> Metodo</a>
       <a href="#idee"><span class="mono">04</span> Idee</a>
       <a href="#origine"><span class="mono">05</span> Origine</a>
-      <a href="#contatti"><span class="mono">06</span> Contatti</a>
+      <a href="#fondatore"><span class="mono">06</span> Fondatore</a>
+      <a href="#contatti"><span class="mono">07</span> Contatti</a>
     </nav>
     <div class="nav__status mono" aria-hidden="true"><i class="led"></i> <span id="clock">--:--:--</span></div>
     <button class="nav__toggle" id="navToggle" aria-expanded="false" aria-controls="navLinks">
@@ -332,10 +333,28 @@
       </div>
     </section>
 
+    <!-- THE MAN BEHIND THE MACHINE: dal codice al ritratto ASCII -->
+    <section class="man" id="fondatore">
+      <div class="man__sticky">
+        <canvas class="man__screen" id="manScreen" role="img" aria-label="Ritratto di Michele Centi, fondatore di Fotonica, composto da caratteri ASCII che emergono da righe di codice"></canvas>
+        <div class="man__copy wrap">
+          <p class="label mono">[ 06 ] Fondatore</p>
+          <h2 class="h2 man__title"><span>The man</span> <span>behind the</span> <span><em>machine.</em></span></h2>
+          <p class="man__text">Dietro le particelle, i radar e le righe di codice c'è una persona che ascolta il tuo marchio prima di accenderlo.</p>
+          <p class="man__who mono" id="manWho">&gt; whoami<br><b>michele centi</b> · fondatore di fotonica</p>
+        </div>
+        <div class="man__hud mono" aria-hidden="true">
+          <span id="manState">in ascolto</span>
+          <span id="manPct">segnale 000%</span>
+        </div>
+        <div class="origin__progress" aria-hidden="true"><i id="manBar"></i></div>
+      </div>
+    </section>
+
     <!-- CONTATTI -->
     <section class="contact wrap" id="contatti">
       <div class="contact__intro">
-        <p class="label mono">[ 06 ] Contatti</p>
+        <p class="label mono">[ 07 ] Contatti</p>
         <h2 class="h2">Accendiamo<br>qualcosa <em>insieme?</em></h2>
         <a class="contact__mail" href="mailto:ciao@fotonica.it">ciao@fotonica.it</a>
         <p class="contact__coords mono">base: Calabria, Italia<br>raggio d'azione: ovunque</p>
@@ -382,6 +401,6 @@
   <div class="cursor" id="cursor" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
-  <script src="js/main.js?v=20261211c" defer></script>
+  <script src="js/main.js?v=20261211d" defer></script>
 </body>
 </html>

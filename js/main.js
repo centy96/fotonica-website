@@ -964,6 +964,202 @@
     draw();
   })();
 
+  /* ---------- the man behind the machine: dal codice al ritratto ASCII ---------- */
+  (() => {
+    const sec = $('#fondatore'), canvas = $('#manScreen');
+    if (!sec || !canvas) return;
+    const ctx = canvas.getContext('2d');
+    const stateEl = $('#manState'), pctEl = $('#manPct'), bar = $('#manBar'), who = $('#manWho');
+    // dal più scuro al più chiaro (su fondo nero lo spazio è il buio)
+    const RAMP = " .,:;-~=+*xo#%&@";
+    const SCR = '!<>-_\\/[]{}=+*^?#01$%&';
+    const CODE = [
+      "import { luce, rumore } from 'fotonica/core';",
+      "const marchio = await ascolta(cliente);",
+      "",
+      "function mettiAFuoco(idea) {",
+      "  const raggio = idea.filter((x) => x.vale);",
+      "  return raggio.direziona(pubblico);",
+      "}",
+      "",
+      "while (rumore > 0) {",
+      "  luce.emetti({ intensita: 0.98, verso: 'chi conta' });",
+      "  rumore -= segnale.forza;",
+      "}",
+      "",
+      "// TODO: nessun template. ogni marchio ha la sua forma",
+      "export const fotone = new Particella({ colore: '#3dff6e' });",
+      "",
+      "$ git commit -m \"nuova luce in arrivo\"",
+      "$ npm run accendi -- --marchio=tuo",
+      "> strategia ......... ok",
+      "> identita .......... ok",
+      "> campagne .......... in corso",
+      "",
+      "if (idea.nuova && idea.vera) lancia(idea);",
+      "else torna(al_radar);",
+      "",
+      "class Persona extends Macchina {",
+      "  constructor() { super(); this.ascolta = true; }",
+      "}",
+      "",
+    ];
+    const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+    const IMG_W = 930, IMG_H = 1334;
+    const img = new Image();
+    let ready = false, lum = null, lumW = 0, lumH = 0;
+
+    let W = 0, H = 0, dpr = 1, fs = 11, cw = 7, chh = 13, cols = 0, rows = 0;
+    let pc0 = 0, pr0 = 0, pcols = 0, prows = 0, cells = null, running = false, qs = -1, last = 0, lastKey = '', ver = 0;
+    const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
+    const mouse = { x: -9999, y: -9999 };
+
+    // luminosità della foto, letta una volta
+    const readImage = () => {
+      lumW = 240; lumH = Math.round(lumW * IMG_H / IMG_W);
+      const c = document.createElement('canvas'); c.width = lumW; c.height = lumH;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, lumW, lumH);
+      const d = g.getImageData(0, 0, lumW, lumH).data;
+      lum = new Float32Array(lumW * lumH);
+      for (let i = 0; i < lumW * lumH; i++) lum[i] = (0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]) / 255;
+    };
+    const L = (x, y) => lum[clamp(Math.round(y), 0, lumH - 1) * lumW + clamp(Math.round(x), 0, lumW - 1)];
+    // valore medio di un riquadro della foto + bordo (per non perdere la sagoma scura della felpa)
+    const sample = (u0, v0, u1, v1) => {
+      const x0 = u0 * lumW, x1 = u1 * lumW, y0 = v0 * lumH, y1 = v1 * lumH;
+      let s = 0, n = 0;
+      for (let y = y0; y < y1; y += Math.max(1, (y1 - y0) / 3)) for (let x = x0; x < x1; x += Math.max(1, (x1 - x0) / 3)) { s += L(x, y); n++; }
+      const m0 = s / Math.max(1, n), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, dx = (x1 - x0), dy = (y1 - y0);
+      // nitidezza: il valore si stacca dalla media dei dintorni (occhiali, naso, barba)
+      const around = (L(cx - dx * 2, cy) + L(cx + dx * 2, cy) + L(cx, cy - dy * 2) + L(cx, cy + dy * 2)) / 4;
+      const m = m0 + (m0 - around) * 0.9;
+      const gx = L(cx + dx, cy) - L(cx - dx, cy), gy = L(cx, cy + dy) - L(cx, cy - dy);
+      // il fondo della foto è intorno all'8% di luce: sotto il 10% è buio
+      const edge = clamp((Math.hypot(gx, gy) - 0.05) * 2.2, 0, 1);
+      const tone = Math.pow(clamp((m - 0.1) / 0.62, 0, 1), 0.72);
+      return Math.max(tone, edge * 0.35);
+    };
+
+    const setup = () => {
+      const r = canvas.getBoundingClientRect();
+      W = r.width; H = r.height; dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      const desk = W >= 900;
+      fs = desk ? 9 : 7;
+      ctx.font = FONT();
+      cw = ctx.measureText('M').width || fs * 0.6;
+      chh = Math.round(fs * 1.16);
+      cols = Math.ceil(W / cw); rows = Math.ceil(H / chh);
+      // il ritratto: a destra su desktop, in basso a tutta larghezza su mobile
+      if (desk) {
+        prows = Math.floor((H * 0.94) / chh);
+        pcols = Math.round((prows * chh * (IMG_W / IMG_H)) / cw);
+        pc0 = Math.max(0, cols - pcols - Math.round(cols * 0.07));
+      } else {
+        pcols = cols;
+        prows = Math.min(Math.round((pcols * cw * (IMG_H / IMG_W)) / chh), Math.floor(rows * 0.6));
+        pc0 = 0;
+      }
+      pr0 = rows - prows;
+      cells = null;
+      if (ready) build();
+    };
+
+    const build = () => {
+      ver++;
+      cells = new Array(rows * cols);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const pc = c - pc0, pr = r - pr0;
+        let v = -1;
+        if (pc >= 0 && pr >= 0 && pc < pcols && pr < prows) {
+          // se manca altezza (mobile) si taglia in basso, sulla felpa: il volto resta intero
+          const frac = Math.min(1, (prows * chh) / (pcols * cw * IMG_H / IMG_W));
+          const u0 = pc / pcols, u1 = (pc + 1) / pcols;
+          v = sample(u0, (pr / prows) * frac, u1, ((pr + 1) / prows) * frac);
+        }
+        const ch = v > 0.02 ? RAMP[Math.min(RAMP.length - 1, Math.floor(v * (RAMP.length - 1)))] : ' ';
+        // la decodifica scende dall'alto, con un po' di rumore
+        const thr = 0.06 + (r / rows) * 0.62 + hash(c, r) * 0.22;
+        cells[r * cols + c] = { v, ch, thr };
+      }
+    };
+
+    const draw = (now) => {
+      now = now || performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const t = now / 1000;
+      const rect = sec.getBoundingClientRect();
+      const q = clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
+      qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * 7));
+      const u = reduce ? 1 : smooth(0.06, 0.86, qs);
+
+      // si ridisegna solo se cambia qualcosa: codice che scorre, decodifica, mouse sul ritratto
+      const key = `${reduce ? 0 : Math.floor(t * 3)}|${u.toFixed(3)}|${u > 0 && u < 1 ? Math.floor(t * 20) : ''}|${mouse.x > -999 && u > 0.5 ? Math.floor(t * 20) + ':' + mouse.x + ',' + mouse.y : ''}|${W}x${H}|${ver}`;
+      if (key === lastKey) { if (running && !reduce) requestAnimationFrame(draw); return; }
+      lastKey = key;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.font = FONT(); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+
+      if (cells) {
+        const scroll = reduce ? 0 : Math.floor(t * 3);       // il codice scorre verso l'alto
+        const codeFade = 1 - smooth(0.55, 1, u) * 0.75;
+        const indent = Math.round(cols * 0.04);
+        for (let r = 0; r < rows; r++) {
+          const line = CODE[(r + scroll) % CODE.length];
+          const y = r * chh;
+          for (let c = 0; c < cols; c++) {
+            const cell = cells[r * cols + c];
+            const x = c * cw;
+            const k = cell.v >= 0 ? clamp((u - cell.thr) / 0.05, 0, 1) : 0;
+            if (k <= 0) {
+              const ch = line[c - indent];
+              if (!ch || ch === ' ') continue;
+              const inside = cell.v >= 0;
+              ctx.fillStyle = '#3dff6e';
+              ctx.globalAlpha = (inside ? 0.42 : 0.3) * codeFade;
+              ctx.fillText(ch, x, y);
+            } else if (k < 1) {
+              // decodifica: caratteri a caso che si assestano
+              ctx.fillStyle = '#eaffef'; ctx.globalAlpha = 0.9;
+              ctx.fillText(SCR[Math.floor(hash(c + t * 31, r) * SCR.length)], x, y);
+            } else {
+              let ch = cell.ch;
+              if (ch === ' ') continue;
+              const dx = x - mouse.x, dy = y - mouse.y;
+              const near = dx * dx + dy * dy < 4200;
+              if (near && !reduce) ch = SCR[Math.floor(hash(c + t * 17, r + t) * SCR.length)];
+              const v = cell.v;
+              ctx.fillStyle = v > 0.72 || near ? '#eaffef' : '#3dff6e';
+              ctx.globalAlpha = 0.3 + 0.7 * v;
+              ctx.fillText(ch, x, y);
+            }
+          }
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      who.classList.toggle('is-on', u > 0.97);
+      bar.style.width = (qs * 100).toFixed(1) + '%';
+      stateEl.textContent = u <= 0 ? 'in ascolto' : u < 1 ? 'decodifica in corso' : 'identità confermata';
+      pctEl.textContent = `segnale ${String(Math.round(u * 100)).padStart(3, '0')}%`;
+
+      if (running && !reduce) requestAnimationFrame(draw);
+    };
+
+    img.onload = () => { readImage(); ready = true; build(); draw(); };
+    img.src = 'assets/ritratto.jpg';
+    setup();
+    document.fonts && document.fonts.load(FONT()).then(() => { setup(); draw(); });
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); draw(); }, 150); });
+    sec.addEventListener('pointermove', (e) => { const r = canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
+    sec.addEventListener('pointerleave', () => { mouse.x = mouse.y = -9999; });
+    if (reduce) addEventListener('scroll', () => draw(), { passive: true });
+    whenVisible(sec, (v) => { if (v && !running) { running = true; last = performance.now(); requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
+  })();
+
   /* ---------- footer: "fotonica" in caratteri ASCII ---------- */
   const fa = $('#footerAscii');
   if (fa) {

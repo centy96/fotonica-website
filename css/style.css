@@ -209,6 +209,13 @@ button { font: inherit; color: inherit; }
 @keyframes blink { 0%, 70%, 100% { opacity: 1; } 80% { opacity: .2; } }
 .nav__toggle { display: none; }
 
+@media (min-width: 900px) and (max-width: 1240px) {
+  .nav { gap: 16px; }
+  .nav__links { gap: 18px; }
+  .nav__links a { white-space: nowrap; font-size: 13px; }
+  .nav__links a .mono { display: none; }
+  .nav__status { min-width: 0; white-space: nowrap; }
+}
 @media (max-width: 899px) {
   .nav__status { display: none; }
   .nav__toggle {
@@ -617,6 +624,29 @@ section[id] { scroll-margin-top: 72px; }
   .origin__hud { left: var(--pad); right: auto; text-align: left; bottom: 36px; }
 }
 
+
+/* ---------- the man behind the machine ---------- */
+.man { position: relative; height: 320vh; border-top: 1px solid var(--line); }
+.man__sticky { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.man__screen { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 3px rgba(61, 255, 110, .4)); }
+.man__sticky::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px); }
+.man__copy { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; justify-content: center; pointer-events: none; }
+.man__copy > * { max-width: 460px; }
+.man__copy .h2, .man__copy p { text-shadow: 0 0 18px var(--ink), 0 0 36px var(--ink), 0 0 2px var(--ink); }
+.man__title span { display: block; }
+.man__text { color: var(--paper-dim); margin: 28px 0 0; }
+.man__who { margin: 26px 0 0; color: var(--phosphor); font-size: 13px; line-height: 1.7; opacity: 0; transition: opacity .4s steps(3); }
+.man__who.is-on { opacity: 1; }
+.man__who b { font-weight: 500; color: #eaffef; text-transform: none; }
+.man__hud { position: absolute; right: var(--pad); bottom: 40px; z-index: 1; display: grid; gap: 4px; text-align: right; color: var(--phosphor); text-shadow: 0 0 8px rgba(61, 255, 110, .6); }
+@media (max-width: 899px) {
+  .man { height: 300vh; }
+  .man__copy { justify-content: flex-start; padding-top: 92px; }
+  .man__copy > * { max-width: 100%; }
+  .man__text { display: none; }
+  .man__who { margin-top: 14px; }
+  .man__hud { left: var(--pad); right: auto; text-align: left; bottom: 36px; }
+}
 
 /* ==========================================================
    TEMA TERMINALE — fosforo verde su nero, caratteri e particelle
