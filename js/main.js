@@ -6,6 +6,9 @@
   const $ = (s, c = document) => c.querySelector(s);
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
   const F_PATH = $('#f-path').getAttribute('d');
+  // il sito non scorre: si riforma in ASCII a ogni passo (tranne con movimento ridotto)
+  const STEPPED = !reduce;
+  if (STEPPED) document.documentElement.classList.add('is-stepped');
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -319,10 +322,11 @@
   const hot = ['luce.', 'raggio', 'direzione:', 'unico'];
   mText.innerHTML = mText.textContent.trim().split(/\s+/).map((w) => `<span class="w${hot.includes(w) ? ' hot' : ''}">${w}</span>`).join(' ');
   const words = $$('.w', mText);
+  words.forEach((w, i) => w.style.setProperty('--i', i));
   const lightWords = () => {
     const r = mText.getBoundingClientRect();
     const p = (innerHeight * 0.8 - r.top) / (r.height + innerHeight * 0.25);
-    const n = reduce ? words.length : Math.round(clamp(p, 0, 1) * words.length);
+    const n = reduce ? words.length : STEPPED ? (r.top < innerHeight && r.bottom > 0 ? words.length : 0) : Math.round(clamp(p, 0, 1) * words.length);
     words.forEach((w, i) => w.classList.toggle('on', i < n));
   };
   let mTick = false;
@@ -875,7 +879,7 @@
       const rect = sec.getBoundingClientRect();
       const q = clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
       // scroll ammortizzato: la rotella non produce scatti
-      qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * 7));
+      qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * (STEPPED ? 1.5 : 7)));
       const u = smooth(0.1, 0.84, qs);           // un'unica trasformazione Calabria → mondo
       const e0 = ease(u);
 
@@ -1091,7 +1095,7 @@
       const t = now / 1000;
       const rect = sec.getBoundingClientRect();
       const q = clamp(-rect.top / Math.max(1, rect.height - innerHeight), 0, 1);
-      qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * 7));
+      qs = qs < 0 || reduce ? q : qs + (q - qs) * (1 - Math.exp(-dt * (STEPPED ? 1.5 : 7)));
       const u = reduce ? 1 : smooth(0.06, 0.86, qs);
 
       // si ridisegna solo se cambia qualcosa: codice che scorre, decodifica, mouse sul ritratto
@@ -1247,4 +1251,230 @@
     location.href = `mailto:ciao@fotonica.it?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyTxt)}`;
   });
   $$('input, textarea', form).forEach((el) => el.addEventListener('input', () => el.removeAttribute('aria-invalid')));
+  /* ---------- schermate: il sito non scorre, si riforma in ASCII ---------- */
+  if (STEPPED) (() => {
+    const root = document.documentElement;
+    const NAV_H = 72;
+    $$('.reveal').forEach((el) => el.classList.add('in'));
+    const pager = $('#pager');
+
+    // le schermate: inizio di ogni sezione, più passi dentro quelle lunghe
+    let snaps = [], idx = 0, busy = false;
+    const maxY = () => root.scrollHeight - innerHeight;
+    const topOf = (el) => el.getBoundingClientRect().top + scrollY;
+    const build = () => {
+      const vh = innerHeight, list = [];
+      const add = (y, sec, sticky) => { y = Math.round(clamp(y, 0, maxY())); if (!list.length || y - list[list.length - 1].y > 40) list.push({ y, sec, sticky }); };
+      $$('main > section').forEach((sec) => {
+        const top = topOf(sec), h = sec.offsetHeight;
+        if (sec.id === 'top') { add(0, sec); return; }
+        if (sec.matches('.origin, .man')) { add(top, sec, true); add(top + h - vh, sec, true); return; }
+        const prev = sec.previousElementSibling;
+        let y = (prev && prev.matches('.ribbon') ? topOf(prev) : top) - NAV_H;
+        add(y, sec);
+        const last = top + h - vh;
+        while (y + vh * 0.8 < last - vh * 0.15) { y += vh * 0.8; add(y, sec); }
+        if (last - y > vh * 0.15) add(last, sec);
+      });
+      add(maxY(), $('#contatti'));
+      snaps = list;
+      idx = nearest();
+      pagerText();
+    };
+    const nearest = () => { let b = 0; snaps.forEach((sn, i) => { if (Math.abs(sn.y - scrollY) < Math.abs(snaps[b].y - scrollY)) b = i; }); return b; };
+    const pagerText = () => { if (pager) pager.textContent = `${String(idx + 1).padStart(2, '0')}/${String(snaps.length).padStart(2, '0')}`; };
+    const jump = (y) => scrollTo({ top: y, behavior: 'instant' });
+
+    /* ---- l'effetto: la schermata diventa caratteri, i caratteri diventano la schermata nuova ---- */
+    const cv = document.createElement('canvas');
+    cv.className = 'morph'; cv.setAttribute('aria-hidden', 'true');
+    body.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    const RAMP = ' .:-=+*#%@', SCR = '!<>-_\\/[]{}=+*^?#01$%&';
+    const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+    let W = 0, H = 0, dpr = 1, fs = 13, cw = 8, chh = 15, cols = 0, rows = 0;
+    const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
+    const size = () => {
+      W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 1.5);
+      cv.width = W * dpr; cv.height = H * dpr;
+      fs = W < 600 ? 10 : 13;
+      ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; chh = Math.round(fs * 1.15);
+      cols = Math.ceil(W / cw); rows = Math.ceil(H / chh);
+    };
+    const mask = document.createElement('canvas');
+    const mg = mask.getContext('2d', { willReadFrequently: true });
+    const SKIP = '.boot, .sr-only, .skip-link, .nav, .cursor, .grain, .morph, script, style, noscript, [hidden]';
+
+    // fotografa la schermata in una mappa di luce, poi in caratteri
+    const capture = () => {
+      const mw = cols * 2, mh = rows * 2, sx = mw / W, sy = mh / H;
+      mask.width = mw; mask.height = mh;
+      mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = '#000'; mg.fillRect(0, 0, mw, mh);
+      mg.setTransform(sx, 0, 0, sy, 0, 0);
+      const inView = (r) => r.bottom > 0 && r.top < H && r.right > 0 && r.left < W && r.width > 0 && r.height > 0;
+      const shown = (el) => !el.closest(SKIP) && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      // le tele (particelle, radar, mappa, ritratto) entrano così come sono
+      $$('canvas').forEach((c) => {
+        if (c === cv || !shown(c)) return;
+        const r = c.getBoundingClientRect();
+        if (!inView(r)) return;
+        // le particelle sono sottili: si schiariscono perché reggano la conversione in caratteri
+        try { mg.globalAlpha = 1; mg.filter = 'brightness(3.2)'; mg.drawImage(c, r.left, r.top, r.width, r.height); } catch (e) { /* tela vuota */ }
+        mg.filter = 'none';
+      });
+      // cornici di finestre, bottoni e campi
+      mg.strokeStyle = '#fff'; mg.lineWidth = 2;
+      $$('.win, .term, .btn, .ideas__form').forEach((el) => {
+        if (!shown(el)) return;
+        const r = el.getBoundingClientRect();
+        if (inView(r)) { mg.globalAlpha = 0.7; mg.strokeRect(r.left, r.top, r.width, r.height); }
+      });
+      // testi: i titoli con le loro lettere, il resto come righe
+      const tw = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+      const range = document.createRange(), styles = new Map();
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const txt = n.nodeValue;
+        if (!txt.trim()) continue;
+        const el = n.parentElement;
+        if (!el || !shown(el)) continue;
+        range.selectNodeContents(n);
+        const br = range.getBoundingClientRect();
+        if (!inView(br)) continue;
+        let cs = styles.get(el); if (!cs) { cs = getComputedStyle(el); styles.set(el, cs); }
+        const size = parseFloat(cs.fontSize);
+        mg.fillStyle = '#fff';
+        if (size >= 24) {
+          mg.globalAlpha = 1; mg.font = `${cs.fontWeight} ${size}px ${cs.fontFamily}`; mg.textBaseline = 'middle';
+          const re = /\S+/g; let m;
+          while ((m = re.exec(txt))) {
+            range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
+            const r = range.getBoundingClientRect();
+            if (inView(r)) mg.fillText(m[0], r.left, r.top + r.height / 2);
+          }
+        } else {
+          mg.globalAlpha = el.closest('a, button, .mono, label') ? 0.5 : 0.38;
+          for (const r of range.getClientRects()) if (inView(r)) mg.fillRect(r.left, r.top + r.height * 0.3, r.width, r.height * 0.45);
+        }
+      }
+      mg.globalAlpha = 1;
+      const d = mg.getImageData(0, 0, mw, mh).data;
+      const ch = new Array(cols * rows), val = new Float32Array(cols * rows);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        let sum = 0;
+        for (let yy = 0; yy < 2; yy++) for (let xx = 0; xx < 2; xx++) {
+          const i = ((r * 2 + yy) * mw + c * 2 + xx) * 4;
+          sum += Math.max(d[i], d[i + 1], d[i + 2]);
+        }
+        const v = sum / (4 * 255);
+        val[r * cols + c] = v;
+        ch[r * cols + c] = v < 0.06 ? ' ' : RAMP[Math.min(RAMP.length - 1, 1 + Math.floor(v * (RAMP.length - 1)))];
+      }
+      return { ch, val };
+    };
+
+    const frame = () => new Promise((res) => requestAnimationFrame(res));
+    const paint = (A, B, m, dir, t) => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#010402'; ctx.globalAlpha = 1; ctx.fillRect(0, 0, W, H);
+      ctx.font = FONT(); ctx.textBaseline = 'top';
+      for (let r = 0; r < rows; r++) {
+        const rr = dir > 0 ? r / rows : 1 - r / rows;
+        for (let c = 0; c < cols; c++) {
+          const i = r * cols + c;
+          const k = B ? clamp((m - (rr * 0.55 + hash(c, r) * 0.3)) / 0.15, 0, 1) : 0;
+          let ch, v, hot = false;
+          if (k <= 0) { ch = A.ch[i]; v = A.val[i]; }
+          else if (k < 1) { const a = A.ch[i] !== ' ', b = B.ch[i] !== ' '; if (!a && !b) continue; ch = SCR[Math.floor(hash(c + t * 29, r) * SCR.length)]; v = 0.9; hot = true; }
+          else { ch = B.ch[i]; v = B.val[i]; }
+          if (ch === ' ') continue;
+          ctx.fillStyle = hot || v > 0.82 ? '#eaffef' : '#3dff6e';
+          ctx.globalAlpha = hot ? 0.85 : 0.25 + 0.75 * v;
+          ctx.fillText(ch, c * cw, r * chh);
+        }
+      }
+    };
+    const tween = (ms, fn) => new Promise((res) => {
+      const t0 = performance.now();
+      const step = (now) => { const k = clamp((now - t0) / ms, 0, 1); fn(k, now / 1000); if (k < 1) requestAnimationFrame(step); else res(); };
+      requestAnimationFrame(step);
+    });
+
+    const morph = async (y, dir) => {
+      size();
+      const A = capture();
+      cv.style.opacity = 0; cv.style.display = 'block';
+      await tween(170, (k, t) => { paint(A, null, 0, dir, t); cv.style.opacity = k; });
+      jump(y);
+      await frame(); await frame(); await frame();
+      const B = capture();
+      await tween(620, (k, t) => paint(A, B, k * 1.0 + 0.0001, dir, t));
+      await tween(260, (k, t) => { paint(A, B, 1.2, dir, t); cv.style.opacity = 1 - k; });
+      cv.style.display = 'none';
+    };
+
+    const goTo = async (i) => {
+      i = clamp(i, 0, snaps.length - 1);
+      if (busy || i === idx) return;
+      const from = snaps[idx], to = snaps[i], dir = i > idx ? 1 : -1;
+      idx = i; pagerText();
+      busy = true;
+      if (from.sticky && to.sticky && from.sec === to.sec) { jump(to.y); await new Promise((r) => setTimeout(r, 700)); }
+      else await morph(to.y, dir);
+      busy = false; stepAt = performance.now();
+    };
+    const go = (d) => goTo(idx + d);
+
+    /* ---- comandi: rotella, tasti, tocco, link interni ---- */
+    let lastWheel = 0, stepAt = 0, gestureUsed = false;
+    const blocked = () => body.classList.contains('is-booting') || $('#navLinks').classList.contains('is-open');
+    const typing = (t) => t && t.closest && t.closest('input, textarea, select, [contenteditable]');
+    addEventListener('wheel', (e) => {
+      if (blocked()) return;
+      const ta = e.target.closest && e.target.closest('textarea');
+      if (ta && ta.scrollHeight > ta.clientHeight) return;
+      e.preventDefault();
+      const now = performance.now(), gap = now - lastWheel; lastWheel = now;
+      if (gap > 160) gestureUsed = false;                                   // gesto nuovo
+      if (Math.abs(e.deltaY) < 4 || busy) return;
+      // un passo per gesto; la rotella a scatti (colpi forti) può proseguire dopo una pausa
+      if (gestureUsed && !(Math.abs(e.deltaY) >= 40 && now - stepAt > 350)) return;
+      gestureUsed = true;
+      go(e.deltaY > 0 ? 1 : -1);
+    }, { passive: false });
+    addEventListener('keydown', (e) => {
+      if (blocked() || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key;
+      if (k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) { e.preventDefault(); go(1); }
+      else if (k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey)) { e.preventDefault(); go(-1); }
+      else if (k === 'Home') { e.preventDefault(); goTo(0); }
+      else if (k === 'End') { e.preventDefault(); goTo(snaps.length - 1); }
+    });
+    let ty = null;
+    addEventListener('touchstart', (e) => { ty = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
+    addEventListener('touchmove', (e) => { if (!blocked() && !typing(e.target) && ty !== null) e.preventDefault(); }, { passive: false });
+    addEventListener('touchend', (e) => {
+      if (ty === null || blocked()) return;
+      const dy = ty - e.changedTouches[0].clientY; ty = null;
+      if (Math.abs(dy) > 45) go(dy > 0 ? 1 : -1);
+    });
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('a[href^="#"]');
+      if (!a) return;
+      const id = a.getAttribute('href').slice(1);
+      const el = id && id !== 'top' ? document.getElementById(id) : null;
+      const i = el ? snaps.findIndex((sn) => sn.sec === el || el.contains(sn.sec) || sn.sec.contains(el)) : 0;
+      if (i < 0) return;
+      e.preventDefault();
+      goTo(i);
+    });
+    // se qualcosa sposta la pagina da solo (tab, campi del modulo), si riallinea il contatore
+    addEventListener('scroll', () => { if (!busy) { const n = nearest(); if (n !== idx) { idx = n; pagerText(); } } }, { passive: true });
+
+    build();
+    if (location.hash) { const el = document.getElementById(location.hash.slice(1)); const i = el ? snaps.findIndex((sn) => sn.sec === el) : -1; if (i >= 0) { idx = i; jump(snaps[i].y); pagerText(); } }
+    else jump(snaps[idx].y);
+    const rebuild = () => { const cur = snaps[idx]; build(); const i = snaps.findIndex((sn) => sn.sec === cur.sec); idx = i >= 0 ? i : nearest(); jump(snaps[idx].y); pagerText(); };
+    document.fonts && document.fonts.ready.then(rebuild);
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(rebuild, 200); });
+  })();
 })();

@@ -746,3 +746,13 @@ body::before {
 .footer__ascii b { font-weight: inherit; color: #eaffef; text-shadow: 0 0 10px #3dff6e, 0 0 2px #fff; }
 
 @media (prefers-reduced-motion: reduce) { body::before { display: none; } }
+
+/* ---------- schermate che si riformano in ASCII ---------- */
+html.is-stepped { scroll-behavior: auto; scrollbar-width: none; overscroll-behavior: none; }
+html.is-stepped::-webkit-scrollbar { display: none; }
+html.is-stepped body { overscroll-behavior: none; }
+html.is-stepped .reveal { transition: none; }
+html.is-stepped .manifesto__text .w { transition-delay: calc(var(--i, 0) * 16ms); }
+.morph { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 95; pointer-events: none; display: none; }
+.nav__pager { margin-right: 10px; color: var(--paper-faint); }
+.nav__pager:empty { display: none; }
