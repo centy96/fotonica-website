@@ -479,25 +479,44 @@ button { font: inherit; color: inherit; }
 }
 .win:hover .vis--poster .poster { transform: rotate(-3deg) scale(1.05); }
 
-/* ---------- metodo / terminale ---------- */
+/* ---------- metodo: mappa del percorso in caratteri ---------- */
 .method { padding-bottom: clamp(100px, 14vw, 180px); }
 @media (min-width: 760px) { .method { padding-top: 70px; } }
-.term { border-color: rgba(61, 255, 110, .3); box-shadow: 0 0 0 1px rgba(61,255,110,.08), 0 0 80px -20px rgba(61, 255, 110, .25); }
-.term .win__bar { background: linear-gradient(180deg, #13251a, #0b160f); border-color: rgba(61, 255, 110, .2); }
-.term .win__name, .term .win__btns i { color: var(--phosphor-dim); border-color: rgba(61,255,110,.25); }
-.term__screen {
-  position: relative; padding: clamp(22px, 4vw, 48px);
-  min-height: 360px;
-  background: radial-gradient(ellipse at center, #071a0c, #020803 80%);
-  font-family: var(--crt); color: var(--phosphor); font-size: clamp(20px, 2.3vw, 30px); line-height: 1.35;
-  text-shadow: 0 0 8px rgba(61, 255, 110, .7);
+.route { position: relative; height: clamp(420px, 62svh, 640px); margin-top: clamp(8px, 2vw, 20px); border: 1px solid rgba(61, 255, 110, .18); background: radial-gradient(ellipse at 50% 45%, #061a0c, #010402 78%); }
+.route::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px); box-shadow: inset 0 0 90px rgba(0,0,0,.8); }
+.route__map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.route__steps { list-style: none; margin: 0; padding: 0; }
+.route__steps li {
+  position: absolute; left: var(--x, 0); top: var(--y, 0); z-index: 1;
+  width: max-content; max-width: min(24%, 300px);
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 8px 10px; background: rgba(1, 4, 2, .82);
+  opacity: .18; filter: blur(1.5px); transition: opacity .6s var(--ease), filter .6s var(--ease);
 }
-.term__screen::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.3) 0 1px, transparent 1px 3px); box-shadow: inset 0 0 120px rgba(0,0,0,.85); }
-.term__steps { list-style: none; margin: 0; padding: 0; }
-.term__steps li { min-height: 1.35em; white-space: pre-wrap; }
-.term__steps li:first-child { color: var(--paper); text-shadow: 0 0 8px rgba(200, 255, 214,.5); }
-.term__steps li:last-child { color: var(--photon); text-shadow: 0 0 10px rgba(61, 255, 110, .7); margin-top: .6em; }
-.term__cursor { animation: blink 1s steps(1) infinite; }
+.route__steps li.is-on { opacity: 1; filter: none; }
+.route__steps li.a-c { text-align: center; align-items: center; }
+.route__steps li.a-r { text-align: right; align-items: flex-end; }
+.route__steps li.v-b.a-l { transform: translate(-10px, 26px); }
+.route__steps li.v-b.a-c { transform: translate(-50%, 26px); }
+.route__steps li.v-b.a-r { transform: translate(calc(-100% + 10px), 26px); }
+.route__steps li.v-a.a-l { transform: translate(-10px, calc(-100% - 26px)); }
+.route__steps li.v-a.a-c { transform: translate(-50%, calc(-100% - 26px)); }
+.route__steps li.v-a.a-r { transform: translate(calc(-100% + 10px), calc(-100% - 26px)); }
+.route__steps li.s-r { transform: translate(30px, -50%); }
+.route__steps li.s-l { transform: translate(calc(-100% - 30px), -50%); text-align: right; align-items: flex-end; }
+.route__n { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--phosphor-dim); }
+.route__t { font-family: var(--crt); font-weight: 400; font-size: clamp(30px, 2.6vw, 40px); line-height: .9; text-transform: uppercase; color: var(--phosphor); text-shadow: 0 0 14px rgba(61, 255, 110, .55); }
+.route__d { font-size: 13px; line-height: 1.45; color: var(--paper-dim); }
+.route__lit { font-size: 13px; color: var(--photon); text-shadow: 0 0 10px rgba(61, 255, 110, .7); max-height: 0; overflow: hidden; opacity: 0; transition: max-height .6s var(--ease), opacity .6s var(--ease), margin .6s var(--ease); }
+.route.is-lit .route__lit { max-height: 3em; opacity: 1; margin-top: 4px; }
+@media (max-width: 759px) {
+  .route { height: clamp(440px, 66svh, 620px); }
+  .route__steps li { max-width: 74%; padding: 6px 8px; gap: 2px; }
+  .route__t { font-size: 26px; }
+  .route__d, .route__lit { font-size: 11px; line-height: 1.4; }
+  .route__n { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .route__steps li { opacity: 1; filter: none; transition: none; } }
 
 /* ---------- idee / radar ---------- */
 .ideas { padding-block: clamp(80px, 10vw, 140px); display: flex; flex-direction: column; align-items: center; }

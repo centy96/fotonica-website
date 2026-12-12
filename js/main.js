@@ -366,31 +366,207 @@
     whenVisible($('#servizi'), (v) => { if (v && !on) { on = true; loop(); } else if (!v) on = false; });
   }
 
-  /* ---------- metodo: terminale che scrive da solo ---------- */
-  const steps = $$('#termSteps li');
-  const sr = document.createElement('ol');
-  sr.className = 'sr-only';
-  sr.innerHTML = steps.map((li) => `<li>${li.dataset.type}</li>`).join('');
-  $('#termSteps').setAttribute('aria-hidden', 'true');
-  $('#termSteps').after(sr);
-  const termCursor = $('.term__cursor');
-  let typingStarted = false;
-  const startTyping = () => {
-    if (typingStarted) return;
-    typingStarted = true;
-    if (reduce) { steps.forEach((li) => (li.textContent = li.dataset.type)); return; }
-    let i = 0, c = 0;
-    const typeStep = () => {
-      if (i >= steps.length) return;
-      const txt = steps[i].dataset.type;
-      steps[i].textContent = txt.slice(0, c);
-      steps[i].append(termCursor);
-      if (c < txt.length) { c += 1; setTimeout(typeStep, i === 0 ? 45 : 16); }
-      else { i++; c = 0; setTimeout(typeStep, i === 1 ? 500 : 320); }
+  /* ---------- metodo: la mappa del percorso, in caratteri ----------
+     un terreno a curve di livello, quattro tappe; a ogni ingresso il fotone traccia la strada. */
+  (() => {
+    const sec = $('#metodo'), box = $('#route'), canvas = $('#routeMap');
+    if (!sec || !box || !canvas) return;
+    const ctx = canvas.getContext('2d');
+    const items = $$('#routeSteps li');
+    const DUR = 3800;                                    // ms per tracciare tutta la strada
+    const hsh = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+    const vnoise = (x, y) => {
+      const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+      const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      const a = hsh(xi, yi), b = hsh(xi + 1, yi), c = hsh(xi, yi + 1), d = hsh(xi + 1, yi + 1);
+      return lerp(lerp(a, b, u), lerp(c, d, u), v);
     };
-    setTimeout(typeStep, 250);
-  };
-  whenVisible($('#term'), (v) => { if (v) startTyping(); }, '0px 0px -25% 0px');
+    const field = (x, y) => vnoise(x, y) * 0.65 + vnoise(x * 2.1 + 7, y * 2.1 + 3) * 0.35;
+
+    let W = 0, H = 0, dpr = 1, fs = 12, cw = 7, ch = 14, cols = 0, rows = 0;
+    let terrain = null, path = [], marks = [], running = false, last = '';
+    const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
+
+    // le tappe: in orizzontale su schermi larghi, a zig-zag in verticale sui telefoni
+    const layout = () => {
+      const tall = H > W * 1.05;
+      return tall
+        ? [[0.12, 0.09, 's-r'], [0.12, 0.35, 's-r'], [0.12, 0.61, 's-r'], [0.12, 0.86, 's-r']]
+        : [[0.09, 0.42, 'v-a a-l'], [0.37, 0.6, 'v-b a-c'], [0.63, 0.42, 'v-a a-c'], [0.91, 0.6, 'v-b a-r']];
+    };
+
+    const setup = () => {
+      W = box.clientWidth; H = box.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+      if (!W || !H) return;
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+      fs = W < 600 ? 10 : 12;
+      ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; ch = Math.round(fs * 1.25);
+      cols = Math.ceil(W / cw); rows = Math.ceil(H / ch);
+
+      // la strada: passa per le tappe e serpeggia tra l'una e l'altra
+      const pts = layout().map(([x, y]) => [x * W, y * H]);
+      const ctrl = [pts[0]];
+      for (let k = 0; k < pts.length - 1; k++) {
+        const [ax, ay] = pts[k], [bx, by] = pts[k + 1];
+        const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, o = (k % 2 ? 1 : -1) * (H > W * 1.05 ? W * 0.07 : H * 0.07);
+        ctrl.push([ax + dx * 0.5 - (dy / l) * o, ay + dy * 0.5 + (dx / l) * o], pts[k + 1]);
+      }
+      const cr = (p0, p1, p2, p3, t) => {
+        const t2 = t * t, t3 = t2 * t;
+        return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+      };
+      const dense = [];
+      for (let k = 0; k < ctrl.length - 1; k++) {
+        const p0 = ctrl[Math.max(0, k - 1)], p1 = ctrl[k], p2 = ctrl[k + 1], p3 = ctrl[Math.min(ctrl.length - 1, k + 2)];
+        for (let t = 0; t < 1; t += 0.01) dense.push([cr(p0[0], p1[0], p2[0], p3[0], t), cr(p0[1], p1[1], p2[1], p3[1], t)]);
+      }
+      dense.push(ctrl[ctrl.length - 1]);
+      // in celle: un carattere per cella, orientato come la strada
+      path = []; let lastCell = -1, len = 0;
+      for (let k = 0; k < dense.length; k++) {
+        const [x, y] = dense[k];
+        if (k) len += Math.hypot(x - dense[k - 1][0], y - dense[k - 1][1]);
+        const c = Math.floor(x / cw), r = Math.floor(y / ch), id = r * cols + c;
+        if (id === lastCell) continue;
+        lastCell = id;
+        path.push({ c, r, len, chr: '' });
+      }
+      for (let k = 0; k < path.length; k++) {
+        const a = path[Math.max(0, k - 1)], b = path[Math.min(path.length - 1, k + 1)];
+        const dx = (b.c - a.c) * cw, dy = (b.r - a.r) * ch, ang = ((Math.atan2(dy, dx) % Math.PI) + Math.PI) % Math.PI;
+        path[k].chr = ang < Math.PI / 8 || ang > (7 * Math.PI) / 8 ? '=' : ang < (3 * Math.PI) / 8 ? '\\' : ang < (5 * Math.PI) / 8 ? '|' : '/';
+        path[k].f = path[k].len / len;
+      }
+      // dove cade ogni tappa lungo la strada
+      marks = pts.map(([x, y]) => {
+        let best = 0, bd = 1e9;
+        path.forEach((p, k) => { const d = Math.hypot(p.c * cw + cw / 2 - x, p.r * ch + ch / 2 - y); if (d < bd) { bd = d; best = k; } });
+        return { x, y, f: path[best] ? path[best].f : 0 };
+      });
+      const road = new Uint8Array(cols * rows);
+      path.forEach((p) => { for (let dr = -1; dr <= 1; dr++) for (let dc = -2; dc <= 2; dc++) { const r = p.r + dr, c = p.c + dc; if (r >= 0 && r < rows && c >= 0 && c < cols) road[r * cols + c] = 1; } });
+      marks.forEach((m) => { const c0 = Math.floor(m.x / cw), r0 = Math.floor(m.y / ch); for (let dr = -2; dr <= 2; dr++) for (let dc = -4; dc <= 4; dc++) { const r = r0 + dr, c = c0 + dc; if (r >= 0 && r < rows && c >= 0 && c < cols) road[r * cols + c] = 1; } });
+      // terreno: curve di livello disegnate con il carattere della loro pendenza
+      terrain = document.createElement('canvas');
+      terrain.width = canvas.width; terrain.height = canvas.height;
+      const g = terrain.getContext('2d');
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = FONT(); g.textBaseline = 'top'; g.fillStyle = '#3dff6e';
+      const K = 6, sc = 0.028 * (W < 600 ? 1.6 : 1);
+      const lv = new Int16Array(cols * rows), hv = new Float32Array(cols * rows);
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const h = field(c * sc, r * sc * (ch / cw)); hv[r * cols + c] = h; lv[r * cols + c] = Math.floor(h * K);
+      }
+      for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) {
+        const i = r * cols + c, l = lv[i], h = hv[i];
+        if (road[i]) continue;                                   // la strada corre su un corridoio pulito
+        const edge = lv[i + 1] !== l || lv[i - 1] !== l || lv[i + cols] !== l || lv[i - cols] !== l;
+        if (edge) {
+          const gx = hv[i + 1] - hv[i - 1], gy = hv[i + cols] - hv[i - cols];
+          const ang = Math.atan2(gy, gx) + Math.PI / 2;          // la curva corre perpendicolare alla pendenza
+          const a = ((ang % Math.PI) + Math.PI) % Math.PI;
+          const chr = a < Math.PI / 8 || a > (7 * Math.PI) / 8 ? '-' : a < (3 * Math.PI) / 8 ? '\\' : a < (5 * Math.PI) / 8 ? '|' : '/';
+          g.globalAlpha = 0.09 + (l / K) * 0.14;
+          g.fillText(h > 0.72 ? '^' : chr, c * cw, r * ch);
+        } else if (h < 0.3 && (c + r * 3) % 4 === 0) {
+          g.globalAlpha = 0.07; g.fillText('~', c * cw, r * ch);       // acqua nelle valli
+        } else if (c % 6 === 0 && r % 3 === 0) {
+          g.globalAlpha = 0.06; g.fillText('.', c * cw, r * ch);      // reticolo della carta
+        }
+      }
+      // rosa dei venti e scala, come su una carta vera
+      if (H <= W * 1.05) {                                       // sui telefoni la carta resta pulita
+        g.globalAlpha = 0.45;
+        const rx = W - cw * 9, ry = ch * 1.2;
+        ['    n', '    |', '  --+--', '    |', '    s'].forEach((t, k) => g.fillText(t, rx - cw * 2, ry + k * ch));
+        g.globalAlpha = 0.4;
+        g.fillText('|----|----|----|', cw * 2, H - ch * 2.2);
+        g.fillText('0    1    2    3 mesi', cw * 2, H - ch * 1.2);
+      }
+
+      layout().forEach(([x, y, cls], k) => {
+        const li = items[k]; if (!li) return;
+        ['s-r', 's-l', 'v-a', 'v-b', 'a-l', 'a-c', 'a-r'].forEach((x) => li.classList.toggle(x, cls.split(' ').includes(x))); li.style.setProperty('--x', (x * 100).toFixed(2) + '%'); li.style.setProperty('--y', (y * 100).toFixed(2) + '%');
+      });
+      last = '';
+    };
+
+    const progress = (now) => {
+      if (reduce || !document.documentElement.classList.contains('is-paged')) return 1;
+      return sec.classList.contains('is-cur') && sec.__t0 != null ? clamp((now - sec.__t0) / DUR, 0, 1) : 0;
+    };
+
+    const draw = (now) => {
+      now = now || performance.now();
+      if (!terrain || !W) { if (running) requestAnimationFrame(draw); return; }
+      const p = progress(now), q = p < 1 ? 1 - Math.pow(1 - p, 1.6) : 1;   // parte svelto, rallenta all'arrivo
+      const t = now / 1000, done = q >= 1;
+      const key = `${q.toFixed(4)}|${done ? Math.floor(t * 12) : ''}|${W}x${H}`;
+      if (key !== last) {
+        last = key;
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.globalAlpha = 1; ctx.drawImage(terrain, 0, 0);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.font = FONT(); ctx.textBaseline = 'top';
+
+        // la strada ancora da fare: appena accennata
+        ctx.fillStyle = '#3dff6e'; ctx.globalAlpha = 0.22;
+        for (const s of path) if (s.f > q && (s.c + s.r) % 2 === 0) ctx.fillText(':', s.c * cw, s.r * ch);
+        // la strada fatta: piena, più calda vicino al fotone
+        let head = null;
+        for (const s of path) {
+          if (s.f > q) break;
+          const near = clamp(1 - (q - s.f) * 9, 0, 1);
+          ctx.globalAlpha = 0.85 + near * 0.15; ctx.fillStyle = near > 0.5 ? '#ffffff' : '#3dff6e';
+          ctx.fillText(s.chr, s.c * cw, s.r * ch); ctx.fillText(s.chr, s.c * cw + 0.8, s.r * ch);   // tratto doppio: più spesso
+          head = s;
+        }
+        // il fotone in testa alla strada
+        if (head && !done) {
+          const x = head.c * cw + cw / 2, y = head.r * ch + ch / 2;
+          const gl = ctx.createRadialGradient(x, y, 0, x, y, 34);
+          gl.addColorStop(0, 'rgba(61,255,110,.45)'); gl.addColorStop(1, 'rgba(61,255,110,0)');
+          ctx.globalAlpha = 1; ctx.fillStyle = gl; ctx.fillRect(x - 34, y - 34, 68, 68);
+          ctx.fillStyle = '#ffffff'; ctx.fillText('@', head.c * cw, head.r * ch);
+        }
+        // le tappe: vuote finché il fotone non le raggiunge, poi accese
+        marks.forEach((m, k) => {
+          const on = q >= m.f - 0.002;
+          const label = on ? `(${k + 1})` : `( )`;
+          const w = ctx.measureText(label).width;
+          if (on) {
+            const pulse = done && k === marks.length - 1 ? 0.5 + 0.5 * Math.sin(t * 3) : 0.6;
+            const gl = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, 26 + pulse * 10);
+            gl.addColorStop(0, `rgba(61,255,110,${0.35 + pulse * 0.2})`); gl.addColorStop(1, 'rgba(61,255,110,0)');
+            ctx.globalAlpha = 1; ctx.fillStyle = gl; ctx.fillRect(m.x - 40, m.y - 40, 80, 80);
+          }
+          ctx.fillStyle = '#010402'; ctx.globalAlpha = 0.85; ctx.fillRect(m.x - w / 2 - 3, m.y - ch / 2 - 2, w + 6, ch + 4);
+          ctx.fillStyle = on ? '#c8ffd6' : '#3dff6e'; ctx.globalAlpha = on ? 1 : 0.4;
+          ctx.fillText(label, m.x - w / 2, m.y - ch / 2 + 1);
+          items[k] && items[k].classList.toggle('is-on', on);
+        });
+        // all'arrivo il marchio si accende: anelli di caratteri dall'ultima tappa
+        if (done) {
+          const m = marks[marks.length - 1];
+          for (let ring = 0; ring < 3; ring++) {
+            const ph = ((t * 0.55 + ring / 3) % 1), rad = 20 + ph * Math.min(W, H) * 0.32, n = Math.floor(rad / 5);
+            ctx.globalAlpha = (1 - ph) * 0.75; ctx.fillStyle = '#3dff6e';
+            for (let j = 0; j < n; j++) {
+              const a = (j / n) * Math.PI * 2, x = m.x + Math.cos(a) * rad, y = m.y + Math.sin(a) * rad * 0.8;
+              if (x > 0 && x < W && y > 0 && y < H) ctx.fillText(j % 3 ? '.' : '*', x - cw / 2, y - ch / 2);
+            }
+          }
+        }
+        box.classList.toggle('is-lit', done);
+      }
+      if (running && !reduce) requestAnimationFrame(draw);
+    };
+
+    setup(); draw();
+    document.fonts && document.fonts.load(FONT()).then(() => { setup(); draw(); });
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); draw(); }, 150); });
+    sec.__paint = () => { if (!running) draw(); };
+    whenVisible(sec, (v) => { if (v && !running) { running = true; requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
+  })();
+
 
   /* ---------- idee: radar che intercetta le idee ----------
      Il titolo vive dentro il radar: il fascio lo accende passando. */
@@ -1310,6 +1486,13 @@
       }
       t.style.fontSize = Math.floor(lo) + 'px';
     };
+    // la mappa del metodo prende tutto lo spazio che resta sotto il titolo
+    const stretch = (sec, avail) => {
+      const r = $('#route'); if (!r) return;
+      r.style.height = '';
+      const extra = avail - sec.getBoundingClientRect().height;
+      r.style.height = Math.max(320, r.getBoundingClientRect().height + extra) + 'px';
+    };
     const build = () => {
       const keep = cur && cur.sec;
       root.style.setProperty('--nav-h', navEl.offsetHeight + 'px');
@@ -1317,6 +1500,7 @@
         apply({ sec, zoom: 1 });
         if (sec.id === 'origine' || sec.id === 'fondatore') return { sec, zoom: 1 };
         if (sec.id === 'manifesto') fill(sec, room(sec));
+        if (sec.id === 'metodo') stretch(sec, room(sec));
         const h = sec.getBoundingClientRect().height, avail = room(sec);
         return { sec, zoom: h > avail + 1 ? Math.max(0.5, avail / h) : 1 };
       });

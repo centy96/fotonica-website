@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261212c">
+  <link rel="stylesheet" href="css/style.css?v=20261212g">
 </head>
 <body>
 
@@ -266,19 +266,14 @@
         <h2 class="h2">Come <em>accendiamo</em> un progetto</h2>
       </header>
 
-      <div class="term reveal" id="term">
-        <div class="win__bar"><span class="win__name mono">C:\FOTONICA\metodo.bat</span><span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span></div>
-        <div class="term__screen">
-          <ol class="term__steps" id="termSteps">
-            <li data-type="C:\FOTONICA&gt; avvia metodo"></li>
-            <li data-type="[1/4] ASCOLTO ....... capiamo il marchio, il mercato e le persone"></li>
-            <li data-type="[2/4] FUOCO ......... definiamo strategia, obiettivi e posizionamento"></li>
-            <li data-type="[3/4] EMISSIONE ..... creiamo identità, contenuti e campagne"></li>
-            <li data-type="[4/4] RIFLESSO ...... misuriamo, impariamo, ottimizziamo"></li>
-            <li data-type="processo completato. il tuo marchio è acceso."></li>
-          </ol>
-          <span class="term__cursor" aria-hidden="true">█</span>
-        </div>
+      <div class="route" id="route">
+        <canvas class="route__map" id="routeMap" aria-hidden="true"></canvas>
+        <ol class="route__steps" id="routeSteps">
+          <li><span class="route__n mono">tappa 01</span><b class="route__t">Ascolto</b><span class="route__d mono">capiamo il marchio, il mercato e le persone</span></li>
+          <li><span class="route__n mono">tappa 02</span><b class="route__t">Fuoco</b><span class="route__d mono">definiamo strategia, obiettivi e posizionamento</span></li>
+          <li><span class="route__n mono">tappa 03</span><b class="route__t">Emissione</b><span class="route__d mono">creiamo identità, contenuti e campagne</span></li>
+          <li><span class="route__n mono">tappa 04</span><b class="route__t">Riflesso</b><span class="route__d mono">misuriamo, impariamo, ottimizziamo</span><span class="route__lit mono">&gt; il tuo marchio è acceso.</span></li>
+        </ol>
       </div>
     </section>
 
@@ -401,6 +396,6 @@
   <div class="cursor" id="cursor" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
-  <script src="js/main.js?v=20261212c" defer></script>
+  <script src="js/main.js?v=20261212g" defer></script>
 </body>
 </html>
