@@ -319,8 +319,10 @@
 
   /* ---------- manifesto: il fotone scrive la luce ---------- */
   const mText = $('#manifestoText');
-  const hot = ['luce.', 'raggio', 'direzione:', 'unico'];
-  mText.innerHTML = mText.textContent.trim().split(/\s+/).map((w) => `<span class="w${hot.includes(w) ? ' hot' : ''}">${w}</span>`).join(' ');
+  const hot = ['luce.', 'fuoco,', 'arriva.'];
+  const mw = mText.textContent.trim().split(/\s+/);
+  // una frase per riga: si legge a colpo d'occhio
+  mText.innerHTML = mw.map((w, i) => `<span class="w${hot.includes(w) ? ' hot' : ''}">${w}</span>${i < mw.length - 1 ? (/\.$/.test(w) ? '<br>' : ' ') : ''}`).join('');
   const words = $$('.w', mText);
   words.forEach((w, i) => w.style.setProperty('--i', i));
   const lightWords = () => {
@@ -1304,7 +1306,7 @@
       for (let k = 0; k < 16; k++) {
         const mid = (lo + hi) / 2;
         t.style.fontSize = mid + 'px';
-        if (sec.getBoundingClientRect().height <= avail) lo = mid; else hi = mid;
+        if (sec.getBoundingClientRect().height <= avail && t.scrollWidth <= t.clientWidth + 1) lo = mid; else hi = mid;
       }
       t.style.fontSize = Math.floor(lo) + 'px';
     };
