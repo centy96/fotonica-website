@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261212h">
+  <link rel="stylesheet" href="css/style.css?v=20261212m">
 </head>
 <body>
 
@@ -71,10 +71,9 @@
       <a href="#servizi"><span class="mono">01</span> Servizi</a>
       <a href="#lavori"><span class="mono">02</span> Lavori</a>
       <a href="#metodo"><span class="mono">03</span> Metodo</a>
-      <a href="#idee"><span class="mono">04</span> Idee</a>
-      <a href="#origine"><span class="mono">05</span> Origine</a>
-      <a href="#fondatore"><span class="mono">06</span> Fondatore</a>
-      <a href="#contatti"><span class="mono">07</span> Contatti</a>
+      <a href="#origine"><span class="mono">04</span> Origine</a>
+      <a href="#fondatore"><span class="mono">05</span> Fondatore</a>
+      <a href="#contatti"><span class="mono">06</span> Contatti</a>
     </nav>
     <div class="nav__status mono" aria-hidden="true"><span class="nav__pager" id="pager"></span><i class="led"></i> <span id="clock">--:--:--</span></div>
     <button class="nav__toggle" id="navToggle" aria-expanded="false" aria-controls="navLinks">
@@ -201,61 +200,29 @@
     </section>
 
     <!-- LAVORI (contenuti segnaposto: sostituire con i casi studio reali) -->
-    <section class="work wrap" id="lavori">
-      <header class="section-head">
-        <p class="label mono">[ 02 ] Lavori</p>
-        <h2 class="h2">Progetti <em>selezionati</em></h2>
-        <p class="section-head__note">Una selezione di casi studio. Apri una finestra per vedere il progetto.</p>
-      </header>
-
-      <div class="work__grid">
-        <article class="win reveal">
-          <div class="win__bar"><span class="win__name mono">orbita.exe</span><span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span></div>
-          <div class="win__body vis vis--orbit" aria-hidden="true">
-            <span class="o o1"></span><span class="o o2"></span><span class="o o3"></span><span class="core"></span>
+    <section class="work" id="lavori">
+      <div class="work__stage">
+        <canvas class="work__screen" id="workScreen" aria-hidden="true"></canvas>
+        <div class="work__copy wrap">
+          <p class="label mono">[ 02 ] Lavori</p>
+          <h2 class="h2 work__title"><span>Progetti</span> <span><em>selezionati.</em></span></h2>
+          <div class="work__now" id="workNow" aria-live="polite">
+            <p class="work__file mono" id="workFile">&gt; apri orbita.exe</p>
+            <h3 class="work__name" id="workName">Lancio di prodotto</h3>
+            <p class="work__meta mono" id="workMeta">campagna integrata · tech · 2026</p>
           </div>
-          <div class="win__info">
-            <h3>Lancio di prodotto</h3>
-            <p class="mono">campagna integrata · tech · 2026</p>
-          </div>
-        </article>
-
-        <article class="win reveal">
-          <div class="win__bar"><span class="win__name mono">identita_cromata.psd</span><span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span></div>
-          <div class="win__body vis vis--chrome" aria-hidden="true">
-            <span class="chrome">Aurora</span><span class="flare"></span>
-            <span class="vis__sub">atelier di moda</span>
-          </div>
-          <div class="win__info">
-            <h3>Rebranding completo</h3>
-            <p class="mono">brand identity · moda · 2026</p>
-          </div>
-        </article>
-
-        <article class="win reveal">
-          <div class="win__bar"><span class="win__name mono">feed_social.txt</span><span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span></div>
-          <div class="win__body vis vis--crt" aria-hidden="true">
-            <span class="crt__line">&gt; caricamento community</span>
-            <span class="crt__bar"><b></b></span>
-            <span class="crt__big">+ PERSONE.<br>- RUMORE.</span>
-            <span class="crt__line crt__cursor">&gt; _</span>
-          </div>
-          <div class="win__info">
-            <h3>Strategia social</h3>
-            <p class="mono">social &amp; community · food · 2025</p>
-          </div>
-        </article>
-
-        <article class="win reveal">
-          <div class="win__bar"><span class="win__name mono">manifesto_estate.jpg</span><span class="win__btns" aria-hidden="true"><i>_</i><i>□</i><i>×</i></span></div>
-          <div class="win__body vis vis--poster" aria-hidden="true">
-            <span class="poster">Cambia<br>canale.</span>
-          </div>
-          <div class="win__info">
-            <h3>Campagna affissioni</h3>
-            <p class="mono">advertising · cultura · 2025</p>
-          </div>
-        </article>
+          <ol class="work__list mono" id="workList" aria-label="Scegli un progetto">
+          <li><button type="button" data-file="orbita.exe" data-name="Lancio di prodotto" data-meta="campagna integrata · tech · 2026" aria-pressed="false"><span>01</span> <em>Lancio di prodotto</em></button></li>
+          <li><button type="button" data-file="identita_aurora.psd" data-name="Rebranding completo" data-meta="brand identity · moda · 2026" aria-pressed="false"><span>02</span> <em>Rebranding completo</em></button></li>
+          <li><button type="button" data-file="feed_social.txt" data-name="Strategia social" data-meta="social &amp; community · food · 2025" aria-pressed="false"><span>03</span> <em>Strategia social</em></button></li>
+          <li><button type="button" data-file="manifesto_estate.jpg" data-name="Campagna affissioni" data-meta="advertising · cultura · 2025" aria-pressed="false"><span>04</span> <em>Campagna affissioni</em></button></li>
+          </ol>
+        </div>
+        <div class="man__hud work__hud mono" aria-hidden="true">
+          <span id="workState">in attesa</span>
+          <span id="workPct">progetto 01/04</span>
+        </div>
+        <div class="origin__progress" aria-hidden="true"><i id="workBar"></i></div>
       </div>
     </section>
 
@@ -277,42 +244,12 @@
       </div>
     </section>
 
-    <!-- IDEE: radar -->
-    <section class="ideas wrap" id="idee">
-      <h2 class="sr-only">[ 04 ] Ricerca idee — Il radar delle idee</h2>
-      <div class="ideas__scope reveal">
-        <canvas class="radar" id="radar" aria-hidden="true"></canvas>
-      </div>
-
-      <div class="ideas__console mono">
-        <form class="ideas__form" id="ideasForm" autocomplete="off">
-          <label class="sr-only" for="ideasInput">Su cosa cerchiamo idee?</label>
-          <span class="ideas__prompt" aria-hidden="true">&gt;</span>
-          <input id="ideasInput" name="tema" maxlength="40" placeholder="cerca: es. una cantina">
-          <button class="ideas__go" type="submit">scansiona ↵</button>
-        </form>
-        <p class="ideas__chips" id="ideasChips">
-          <button type="button" data-t="ristorante">ristorante</button>
-          <button type="button" data-t="festival">festival</button>
-          <button type="button" data-t="moda">moda</button>
-          <button type="button" data-t="turismo">turismo</button>
-          <button type="button" data-t="startup">startup</button>
-        </p>
-        <div class="ideas__pick is-idle" id="ideasPick" aria-live="polite">
-          <p class="ideas__pickLabel" id="ideasPickLabel">tocca un segnale sul radar per agganciarlo</p>
-          <p class="ideas__pickText" id="ideasPickText"></p>
-          <a class="ideas__use" href="#contatti" id="ideasUse" hidden>usa questa idea →</a>
-        </div>
-        <ol class="sr-only" id="ideasList" aria-live="polite"></ol>
-      </div>
-    </section>
-
     <!-- ORIGINE: dalla Calabria al mondo -->
     <section class="origin" id="origine">
       <div class="origin__sticky">
         <canvas class="origin__map" id="globe" aria-hidden="true"></canvas>
         <div class="origin__copy wrap">
-          <p class="label mono">[ 05 ] Da dove trasmettiamo</p>
+          <p class="label mono">[ 04 ] Da dove trasmettiamo</p>
           <h2 class="h2 origin__title">
             <span class="o-line">Dalla <em>Calabria</em></span>
             <span class="o-line o-line--b">al <em>mondo.</em></span>
@@ -333,9 +270,9 @@
       <div class="man__sticky">
         <canvas class="man__screen" id="manScreen" role="img" aria-label="Ritratto di Michele Centi, fondatore di Fotonica, composto da caratteri ASCII che emergono da righe di codice"></canvas>
         <div class="man__copy wrap">
-          <p class="label mono">[ 06 ] Fondatore</p>
+          <p class="label mono">[ 05 ] Fondatore</p>
           <h2 class="h2 man__title"><span>The man</span> <span>behind the</span> <span><em>machine.</em></span></h2>
-          <p class="man__text">Dietro le particelle, i radar e le righe di codice c'è una persona che ascolta il tuo marchio prima di accenderlo.</p>
+          <p class="man__text">Dietro le particelle, i circuiti e le righe di codice c'è una persona che ascolta il tuo marchio prima di accenderlo.</p>
           <p class="man__who mono" id="manWho">&gt; whoami<br><b>michele centi</b> · fondatore di fotonica</p>
         </div>
         <div class="man__hud mono" aria-hidden="true">
@@ -349,7 +286,7 @@
     <!-- CONTATTI -->
     <section class="contact wrap" id="contatti">
       <div class="contact__intro">
-        <p class="label mono">[ 07 ] Contatti</p>
+        <p class="label mono">[ 06 ] Contatti</p>
         <h2 class="h2">Accendiamo<br>qualcosa <em>insieme?</em></h2>
         <a class="contact__mail" href="mailto:ciao@fotonica.it">ciao@fotonica.it</a>
         <p class="contact__coords mono">base: Calabria, Italia<br>raggio d'azione: ovunque</p>
@@ -396,6 +333,6 @@
   <div class="cursor" id="cursor" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
-  <script src="js/main.js?v=20261212h" defer></script>
+  <script src="js/main.js?v=20261212m" defer></script>
 </body>
 </html>

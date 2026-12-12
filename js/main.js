@@ -589,293 +589,198 @@
     whenVisible(sec, (v) => { if (v && !running) { running = true; requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
   })();
 
-  /* ---------- idee: radar che intercetta le idee ----------
-     Il titolo vive dentro il radar: il fascio lo accende passando. */
+  /* ---------- lavori: i progetti trasmessi in caratteri ASCII ----------
+     come la Calabria e il ritratto: una schermata a tutto campo; i progetti si decodificano uno dopo l'altro. */
   (() => {
-    const canvas = $('#radar');
-    if (!canvas) return;
+    const sec = $('#lavori'), canvas = $('#workScreen');
+    if (!sec || !canvas) return;
     const ctx = canvas.getContext('2d');
-    const list = $('#ideasList'), form = $('#ideasForm'), input = $('#ideasInput');
-    const pick = $('#ideasPick'), pickLabel = $('#ideasPickLabel'), pickText = $('#ideasPickText'), use = $('#ideasUse');
-    const TAU = Math.PI * 2, TRAIL = 1.25, PERIOD = 4.6;
+    const btns = $$('#workList button');
+    const P = btns.map((b) => ({ file: b.dataset.file, name: b.dataset.name, meta: b.dataset.meta }));
+    const fileEl = $('#workFile'), nameEl = $('#workName'), metaEl = $('#workMeta'), now$ = $('#workNow');
+    const stateEl = $('#workState'), pctEl = $('#workPct'), bar = $('#workBar');
+    const PERIOD = 5600, DEC = 900;                      // ms per progetto, ms di decodifica
+    const RAMP = ' .:-=+*#%@', SCR = '!<>-_\\/[]{}=+*^?#01$%&';
+    const hsh = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 
-    const THEMES = [
-      { k: /ristor|cibo|cucin|pizz|\bbar\b|vino|cantin|forno|pastic|food|olio|caff|trattor|osteri/, ideas: [
-        'Un menù raccontato dai produttori, uno per piatto', 'La cena al buio: si sceglie solo dal profumo',
-        'Ricette di famiglia in cambio di un tavolo', 'Una cartolina dal campo per ogni ordine a casa',
-        'Lo chef risponde ai commenti, ai fornelli', 'Il piatto che cambia con la luna',
-        'Il pranzo del martedì, in abbonamento per sempre', 'Le mani dietro il banco, in bianco e nero'] },
-      { k: /event|festival|concert|fiera|mostra|music|teatro|sagra|cinema/, ideas: [
-        'Un biglietto che si sblocca solo al tramonto', 'La line-up svelata una lettera al giorno',
-        'Una radio pirata di quartiere, la settimana prima', 'Il backstage in diretta da una sola telecamera fissa',
-        'Sette luoghi, sette indizi: la mappa segreta', 'Il pubblico sceglie l’ultima canzone',
-        'Una cassetta ricordo con i suoni della serata', 'I volontari come volti della campagna'] },
-      { k: /moda|abbigl|vestit|negozi|scarp|gioiell|borse?\b|sartor|boutique/, ideas: [
-        'Una collezione presentata dai nonni del paese', 'Il cartellino racconta chi ha cucito il capo',
-        'Un camerino che diventa set fotografico', 'Un drop a sorpresa, annunciato solo via SMS',
-        'Gli scarti di tessuto diventano un’edizione limitata', 'Un lookbook girato nel posto più improbabile',
-        'Riparazioni gratuite a vita, raccontate in pubblico', 'Il capo più venduto, smontato pezzo per pezzo'] },
-      { k: /turis|hotel|b&b|viagg|borgo|mare|spiagg|montagn|agritur|villagg|vacanz/, ideas: [
-        'Cartoline scritte dagli abitanti, per chi prenota', 'Un itinerario disegnato da un bambino del posto',
-        'Il soggiorno lento: niente Wi-Fi, una lettera al giorno', 'La finestra più bella del paese, in diretta',
-        'Un profumo che sa di quel posto, da portare a casa', 'La vita fuori stagione, raccontata in alta stagione',
-        'Guide improvvisate: il barbiere, il pescatore, la sarta', 'Una mappa dei rumori del borgo'] },
-      { k: /\bapp\b|startup|software|tech|digital|piattaform|saas|\bai\b|intelligenz|web/, ideas: [
-        'Il changelog scritto come un diario di bordo', 'Una pagina 404 che vale la pena trovare',
-        'Il prodotto spiegato a una nonna, in un minuto', 'I beta tester come personaggi di una serie',
-        'La roadmap pubblica, votata dagli utenti', 'Un manifesto su carta per un prodotto digitale',
-        'L’onboarding come un videogioco a livelli', 'Il fondatore risponde dal vivo ogni venerdì'] },
-    ];
-    const BRAND = [
-      'Una docuserie da 60 secondi dietro le quinte', 'Le persone del marchio, ritratte una a una',
-      'Il marchio in sette parole, una al giorno', 'Una collaborazione inattesa con un artigiano locale',
-      'Un podcast breve con le domande che nessuno fa', 'Una notte sola, solo su invito',
-      'Le recensioni vere, lette ad alta voce'];
-    const GENERIC = [
-      'Una docuserie da 60 secondi dentro «{t}»', 'Le persone di «{t}», ritratte una a una',
-      'Sette parole per «{t}», una al giorno', 'Una collaborazione inattesa: «{t}» × un artigiano locale',
-      'Un podcast breve: le domande che nessuno fa su «{t}»', 'Una notte sola, solo su invito, nel mondo di «{t}»',
-      'Le recensioni vere su «{t}», lette ad alta voce', 'Un archivio vivo: «{t}» visto da chi lo vive',
-      'Una mappa illustrata di «{t}» da regalare', 'Un filtro che porta «{t}» sul telefono di tutti'];
-    const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    const ideasFor = (t) => {
-      if (!t) return shuffle(BRAND);
-      const th = THEMES.find((x) => x.k.test(t.toLowerCase()));
-      if (th) return shuffle(th.ideas).slice(0, 7);
-      return shuffle(GENERIC).slice(0, 7).map((s) => s.replace('{t}', t));
-    };
-
-    let S = 0, dpr = 1, c = 0, R = 0, base = null, clutter = null;
-    let sweep = -Math.PI / 2, last = performance.now(), boost = 0, running = false;
-    let blips = [], found = 0, hover = null, sel = null, latest = null, theme = 'il tuo marchio';
-    const small = () => S < 560; // su schermi piccoli il testo delle idee va sotto il radar
+    let W = 0, H = 0, dpr = 1, fs = 12, cw = 7, ch = 14, cols = 0, rows = 0;
+    let ax = 0, ay = 0, ac = 0, ar = 0, aw = 0, ah = 0;        // riquadro dell'immagine, in celle e in px
+    let thr = null, grid = null, prev = null, val = null;
+    let cur = 0, ts = null, running = false, lastKey = '', shownIdx = -1;
+    const src = document.createElement('canvas'), sg = src.getContext('2d', { willReadFrequently: true });
+    const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
 
     const setup = () => {
-      S = canvas.getBoundingClientRect().width; dpr = Math.min(devicePixelRatio || 1, 2);
-      canvas.width = canvas.height = Math.round(S * dpr);
-      c = S / 2; R = S * 0.4;
-      const off = (fn) => { const o = document.createElement('canvas'); o.width = o.height = canvas.width; const g = o.getContext('2d'); g.scale(dpr, dpr); fn(g); return o; };
-      base = off((g) => {
-        const bg = g.createRadialGradient(c, c, 0, c, c, S * 0.5);
-        bg.addColorStop(0, '#06160b'); bg.addColorStop(1, '#010402');
-        g.fillStyle = bg; g.fillRect(0, 0, S, S);
-        g.strokeStyle = 'rgba(61,255,110,.075)'; g.lineWidth = 1;
-        const step = S / 18;
-        for (let x = (c % step); x < S; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, S); g.stroke(); g.beginPath(); g.moveTo(0, x); g.lineTo(S, x); g.stroke(); }
-        g.strokeStyle = 'rgba(61,255,110,.38)';
-        [0.25, 0.5, 0.75].forEach((k) => { g.beginPath(); g.arc(c, c, R * k, 0, TAU); g.stroke(); });
-        g.lineWidth = 1.5; g.strokeStyle = 'rgba(61,255,110,.7)';
-        g.beginPath(); g.arc(c, c, R, 0, TAU); g.stroke();
-        g.lineWidth = 1; g.strokeStyle = 'rgba(61,255,110,.3)';
-        for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + (k * Math.PI) / 2; g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.cos(a) * R, c + Math.sin(a) * R); g.stroke(); }
-        g.strokeStyle = 'rgba(61,255,110,.12)';
-        g.beginPath(); g.moveTo(c - R, c); g.lineTo(c + R, c); g.moveTo(c, c - R); g.lineTo(c, c + R); g.stroke();
-        g.strokeStyle = 'rgba(61,255,110,.6)';
-        for (let d = 0; d < 360; d += 2) {
-          const a = (d * Math.PI) / 180, len = d % 10 === 0 ? S * 0.022 : S * 0.009;
-          g.beginPath(); g.moveTo(c + Math.cos(a) * R, c + Math.sin(a) * R); g.lineTo(c + Math.cos(a) * (R + len), c + Math.sin(a) * (R + len)); g.stroke();
+      W = canvas.clientWidth; H = canvas.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2);
+      if (!W || !H) return;
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+      const wide = W >= 900;
+      fs = wide ? 12 : 7;                                         // sui telefoni caratteri più fitti: più dettaglio
+      ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; ch = Math.round(fs * 1.18);
+      cols = Math.floor(W / cw); rows = Math.floor(H / ch);
+      // il riquadro: a destra del testo su schermi larghi, al centro sui telefoni
+      const r = wide ? [0.42, 0.15, 0.96, 0.84] : [0.03, 0.29, 0.97, 0.73];
+      ac = Math.round((r[0] * W) / cw) + 1; ar = Math.round((r[1] * H) / ch) + 1;
+      const c1 = Math.round((r[2] * W) / cw) - 1, r1 = Math.round((r[3] * H) / ch) - 1;
+      ax = ac * cw; ay = ar * ch;
+      const n = Math.max(4, c1 - ac), m = Math.max(4, r1 - ar);
+      aw = n * cw; ah = m * ch;
+      src.width = n * 2; src.height = m * 2;
+      thr = new Float32Array(n * m);
+      for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) thr[y * n + x] = hsh(x, y) * 0.7 + (x / n) * 0.3;
+      grid = new Array(n * m).fill(' '); prev = new Array(n * m).fill(' '); val = new Float32Array(n * m);
+      lastKey = '';
+    };
+    const N = () => src.width / 2, M = () => src.height / 2;
+
+    // le quattro scene, disegnate in luce bianca su nero e poi lette come caratteri
+    const fit = (txt, font, maxW, size) => { sg.font = `${size}px ${font}`; const w = sg.measureText(txt).width; return w > maxW ? size * (maxW / w) : size; };
+    const scenes = [
+      // 01 · orbita: tre orbite e un fotone che gira
+      (w, h, t) => {
+        const cx = w / 2, cy = h / 2, R = Math.min(w * 0.46, h * 0.62);
+        sg.lineWidth = Math.max(2, cw * 0.5); sg.strokeStyle = '#fff';
+        [[t * 0.25, 1, 0.24, 1], [Math.PI / 3, 0.78, 0.36, 0.55], [-Math.PI / 6, 0.5, 0.7, 0.75]].forEach(([a, rx, ry, al]) => {
+          sg.save(); sg.translate(cx, cy); sg.rotate(a); sg.globalAlpha = al; sg.beginPath(); sg.ellipse(0, 0, R * rx, R * ry, 0, 0, Math.PI * 2); sg.stroke(); sg.restore();
+        });
+        const g = sg.createRadialGradient(cx, cy, 0, cx, cy, R * 0.2);
+        g.addColorStop(0, '#fff'); g.addColorStop(0.55, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        sg.globalAlpha = 1; sg.fillStyle = g; sg.beginPath(); sg.arc(cx, cy, R * 0.2, 0, Math.PI * 2); sg.fill();
+        const a = t * 0.25, b = t * 1.3, px = R * Math.cos(b), py = R * 0.24 * Math.sin(b);
+        const fx = cx + px * Math.cos(a) - py * Math.sin(a), fy = cy + px * Math.sin(a) + py * Math.cos(a);
+        sg.beginPath(); sg.arc(fx, fy, cw * 1.1, 0, Math.PI * 2); sg.fill();
+      },
+      // 02 · Aurora: il marchio con un riflesso che lo attraversa
+      (w, h, t) => {
+        const size = fit('Aurora', '"VT323", monospace', w * 0.9, h * 0.62);
+        sg.font = `${size}px "VT323", monospace`; sg.textAlign = 'center'; sg.textBaseline = 'middle';
+        sg.globalAlpha = 0.62; sg.fillStyle = '#fff'; sg.fillText('Aurora', w / 2, h * 0.44);
+        sg.globalCompositeOperation = 'source-atop';
+        const sx = ((t * 0.35) % 1.6 - 0.3) * w, gr = sg.createLinearGradient(sx - w * 0.2, 0, sx + w * 0.2, h);
+        gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        sg.globalAlpha = 1; sg.fillStyle = gr; sg.fillRect(0, 0, w, h);
+        sg.globalCompositeOperation = 'source-over';
+        sg.font = `${size}px "VT323", monospace`;
+        const tw = 0.6 + 0.4 * Math.sin(t * 2.2), fx = w / 2 + sg.measureText('Aurora').width / 2, fy = h * 0.44 - size * 0.32, L = cw * 4 * tw;
+        sg.globalAlpha = tw; sg.fillRect(fx - L, fy - 1.5, L * 2, 3); sg.fillRect(fx - 1.5, fy - L * 0.6, 3, L * 1.2);
+      },
+      // 03 · community: si carica, più persone e meno rumore
+      (w, h, t) => {
+        sg.textAlign = 'left'; sg.textBaseline = 'middle'; sg.fillStyle = '#fff';
+        const x0 = w * 0.06;
+        const bw = w * 0.84, k = Math.floor(((t * 0.3) % 1) * 18) / 17;
+        sg.globalAlpha = 0.9; sg.lineWidth = Math.max(2, cw * 0.4); sg.strokeStyle = '#fff'; sg.strokeRect(x0, h * 0.22, bw, h * 0.08);
+        sg.fillRect(x0 + 4, h * 0.22 + 4, Math.max(0, (bw - 8) * Math.min(1, k)), h * 0.08 - 8);
+        const big = fit('+ PERSONE.', '"VT323", monospace', w * 0.86, h * 0.3);
+        sg.font = `${big}px "VT323", monospace`; sg.globalAlpha = 1;
+        sg.fillText('+ PERSONE.', x0, h * 0.5); sg.globalAlpha = 0.9; sg.fillText('- RUMORE.', x0, h * 0.5 + big * 0.85);
+        if (Math.floor(t * 2) % 2) { sg.globalAlpha = 0.9; sg.fillRect(x0 + sg.measureText('- RUMORE. ').width, h * 0.5 + big * 0.55, big * 0.32, big * 0.6); }   // cursore
+      },
+      // 04 · affissione: un manifesto inclinato sopra un retino che scorre
+      (w, h, t) => {
+        const step = Math.max(cw * 2.2, 10);
+        sg.fillStyle = '#fff';
+        for (let y = step / 2; y < h; y += step) for (let x = step / 2; x < w; x += step) {
+          const rr = (0.5 + 0.5 * Math.sin((x + y) * 0.02 - t * 2)) * step * 0.32;
+          sg.globalAlpha = 0.35; sg.beginPath(); sg.arc(x, y, rr, 0, Math.PI * 2); sg.fill();
         }
-        g.fillStyle = 'rgba(61,255,110,.6)'; g.font = `${Math.max(9, S * 0.016)}px "Geist Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
-        for (let d = 0; d < 360; d += 30) { const a = ((d - 90) * Math.PI) / 180; g.fillText(String(d).padStart(3, '0'), c + Math.cos(a) * R * 1.1, c + Math.sin(a) * R * 1.1); }
-      });
-      let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-      clutter = off((g) => {
-        g.save(); g.beginPath(); g.arc(c, c, R, 0, TAU); g.clip();
-        for (let i = 0; i < 26; i++) {
-          const a = rnd() * TAU, d = Math.sqrt(rnd()) * R * 0.95, x = c + Math.cos(a) * d, y = c + Math.sin(a) * d;
-          for (let j = 0; j < 14; j++) {
-            const px = x + (rnd() - 0.5) * R * 0.32, py = y + (rnd() - 0.5) * R * 0.32, r = R * (0.02 + rnd() * 0.07);
-            const gr = g.createRadialGradient(px, py, 0, px, py, r);
-            gr.addColorStop(0, `rgba(80,255,120,${0.05 + rnd() * 0.1})`); gr.addColorStop(1, 'rgba(80,255,120,0)');
-            g.fillStyle = gr; g.beginPath(); g.arc(px, py, r, 0, TAU); g.fill();
-          }
-        }
-        g.restore();
-      });
-    };
+        const glitch = (t % 3.4) < 0.16;
+        sg.save(); sg.translate(w / 2 + (glitch ? cw * 3 : 0), h / 2); sg.rotate(-0.1);
+        const size = fit('CANALE.', '"VT323", monospace', w * 0.78, h * 0.4);
+        sg.font = `${size}px "VT323", monospace`; sg.textAlign = 'center'; sg.textBaseline = 'middle';
+        sg.globalAlpha = 1; sg.fillStyle = '#000'; sg.fillRect(-w * 0.44, -size * 0.95, w * 0.88, size * 1.9);
+        sg.fillStyle = '#fff'; sg.globalAlpha = 0.35; sg.fillText('CAMBIA', 4, -size * 0.42 + 4); sg.fillText('CANALE.', 4, size * 0.44 + 4);
+        sg.globalAlpha = 1; sg.fillText('CAMBIA', 0, -size * 0.42); sg.fillText('CANALE.', 0, size * 0.44);
+        sg.restore();
+      },
+    ];
 
-    // i segnali stanno sulla corona esterna: il centro è del titolo
-    const place = (texts) => {
-      const n = texts.length, offs = Math.random() * TAU;
-      return texts.map((text, i) => ({
-        text, n: i + 1,
-        ang: offs + (i / n) * TAU + (Math.random() - 0.5) * (TAU / n) * 0.2,
-        r: 0, hit: -99, found: false,
-      })).map((b) => ((b.r = Math.abs(Math.sin(b.ang)) < 0.45 ? 0.8 + Math.random() * 0.12 : 0.62 + Math.random() * 0.28), b));
-    };
-    const pos = (b) => [c + Math.cos(b.ang) * b.r * R, c + Math.sin(b.ang) * b.r * R];
-    const short = (s, m) => (s.length > m ? s.slice(0, m - 1).trimEnd() + '…' : s);
-    const wrap = (txt, m) => {
-      const out = []; let cur = '';
-      txt.split(' ').forEach((w) => { if ((cur + ' ' + w).trim().length > m && cur) { out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); });
-      if (cur) out.push(cur);
-      return out.length > 2 ? [out[0], short(out.slice(1).join(' '), m)] : out;
-    };
-    const code = (b) => 'S-' + String(b.n).padStart(2, '0');
-
-    const select = (b) => {
-      sel = b; use.hidden = !b; pick.classList.toggle('is-idle', !b);
-      pickLabel.textContent = b ? `bersaglio agganciato · ${code(b)}` : 'tocca un segnale sul radar per agganciarlo';
-      pickText.textContent = b ? b.text : '';
-      if (!running) draw();
-    };
-    use.addEventListener('click', () => {
-      const ta = $('#contactForm textarea');
-      if (sel && ta) { ta.value = `Ho visto questa idea sul vostro radar: "${sel.text}" (tema: ${theme}). Parliamone!`; ta.removeAttribute('aria-invalid'); }
-    });
-    const announce = (b) => { const li = document.createElement('li'); li.textContent = `${code(b)}: ${b.text}`; list.appendChild(li); };
-
-    const scan = (t) => {
-      theme = t || 'il tuo marchio';
-      blips = place(ideasFor(t)); found = 0; latest = null; list.innerHTML = ''; select(null);
-      if (reduce) blips.forEach((b, i) => { b.found = true; b.order = i; b.hit = -99; found++; announce(b); });
-      boost = 1; if (!running) draw();
-    };
-    form.addEventListener('submit', (e) => { e.preventDefault(); const v = input.value.trim(); $$('#ideasChips button').forEach((x) => x.classList.remove('is-on')); if (v) scan(v); });
-    $$('#ideasChips button').forEach((b) => b.addEventListener('click', () => {
-      $$('#ideasChips button').forEach((x) => x.classList.toggle('is-on', x === b));
-      input.value = b.dataset.t; scan(b.dataset.t);
-    }));
-
-    const pointAt = (e) => {
-      const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-      let best = null, bd = 28;
-      blips.forEach((b) => { if (!b.found) return; const [bx, by] = pos(b), d = Math.hypot(bx - x, by - y); if (d < bd) { bd = d; best = b; } });
-      return best;
-    };
-    canvas.addEventListener('pointermove', (e) => { hover = pointAt(e); canvas.style.cursor = hover ? 'pointer' : 'crosshair'; if (!running) draw(); });
-    canvas.addEventListener('pointerleave', () => { hover = null; if (!running) draw(); });
-    canvas.addEventListener('click', (e) => { const b = pointAt(e) || (small() ? latest : null); if (b) select(b); });
-
-    const brackets = (x, y, s, col) => {
-      ctx.strokeStyle = col; ctx.lineWidth = 1.5;
-      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
-        ctx.beginPath(); ctx.moveTo(x + sx * s, y + sy * (s - 6)); ctx.lineTo(x + sx * s, y + sy * s); ctx.lineTo(x + sx * (s - 6), y + sy * s); ctx.stroke();
-      });
-    };
-    const wedge = (a0, a1) => { ctx.beginPath(); ctx.moveTo(c, c); ctx.arc(c, c, R, a0, a1); ctx.closePath(); };
-
-    // il titolo, scritto nel radar
-    const title = (lit) => {
-      const fs = R * 0.29, y1 = c - fs * 0.42, y2 = c + fs * 0.44;
-      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      ctx.font = `${fs}px "VT323", monospace`;
-      const l1 = 'Il radar', l2a = 'delle ', l2b = 'idee.';
-      const w1 = ctx.measureText(l1).width, wa = ctx.measureText(l2a).width, w2 = wa + ctx.measureText(l2b).width;
-      const x1 = c - w1 / 2, x2 = c - w2 / 2;
-      const pass = (dx, a, colA, colB) => {
-        ctx.globalAlpha = a;
-        ctx.fillStyle = colA; ctx.fillText(l1, x1 + dx, y1); ctx.fillText(l2a, x2 + dx, y2);
-        ctx.fillStyle = colB; ctx.fillText(l2b, x2 + wa + dx, y2);
-      };
-      if (lit) {
-        ctx.save(); ctx.shadowColor = 'rgba(61,255,110,.95)'; ctx.shadowBlur = fs * 0.35;
-        pass(0, 1, '#f2fff5', '#eaffef'); ctx.restore(); ctx.globalAlpha = 1; return;
+    const render = (i, t) => {
+      const n = N(), m = M();
+      sg.setTransform(1, 0, 0, 1, 0, 0); sg.globalAlpha = 1; sg.globalCompositeOperation = 'source-over';
+      sg.clearRect(0, 0, src.width, src.height);                // fondo trasparente: il riflesso resta sulle lettere
+      sg.setTransform(src.width / aw, 0, 0, src.height / ah, 0, 0);
+      scenes[i](aw, ah, t);
+      const d = sg.getImageData(0, 0, src.width, src.height).data, sw = src.width;
+      for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) {
+        let s = 0;
+        for (let yy = 0; yy < 2; yy++) for (let xx = 0; xx < 2; xx++) { const o = ((y * 2 + yy) * sw + x * 2 + xx) * 4; s += (d[o] * d[o + 3]) / 255; }
+        const v = s / (4 * 255), k = y * n + x;
+        val[k] = v;
+        grid[k] = v < 0.07 ? ' ' : RAMP[Math.min(RAMP.length - 1, 1 + Math.floor(v * (RAMP.length - 1)))];
       }
-      ctx.save(); ctx.shadowColor = 'rgba(61,255,110,.6)'; ctx.shadowBlur = fs * 0.18;
-      pass(0, 1, '#c8ffd6', '#3dff6e'); ctx.restore();
-      ctx.globalAlpha = 1;
-      // didascalie in mono, sopra e sotto
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = `${Math.max(10, S * 0.015)}px "Geist Mono", monospace`;
-      ctx.fillStyle = 'rgba(61,255,110,.6)';
-      ctx.fillText('[ 04 ] ricerca idee', c, c - fs * 1.45);
-      ctx.fillText(`scansione: ${short(theme, 24)} · segnali ${found}/${blips.length}`, c, c + fs * 1.15);
     };
 
+    const show = (i) => {
+      const p = P[i];
+      fileEl.textContent = `> apri ${p.file}`; nameEl.textContent = p.name; metaEl.textContent = p.meta;
+      btns.forEach((b, k) => { b.classList.toggle('is-on', k === i); b.setAttribute('aria-pressed', k === i ? 'true' : 'false'); });
+      now$.classList.remove('is-flick'); void now$.offsetWidth; now$.classList.add('is-flick');
+      shownIdx = i;
+    };
+    const jump = (i, now) => { prev = grid.slice(); cur = i; ts = now; show(i); };
+    btns.forEach((b, k) => b.addEventListener('click', () => { jump(k, performance.now() - (reduce ? DEC * 2 : 0)); if (!running || reduce) draw(); }));
+
+    const LV = 6, buckets = Array.from({ length: LV * 2 }, () => []);
     const draw = (now) => {
       now = now || performance.now();
-      const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      const t = now / 1000;
-      const prev = sweep;
-      if (!reduce) { sweep += dt * (TAU / PERIOD) * (1 + boost * 2.2); boost = Math.max(0, boost - dt * 0.6); }
-      blips.forEach((b) => {
-        const d0 = (((b.ang - prev) % TAU) + TAU) % TAU, step = sweep - prev;
-        if (step > 0 && d0 <= step) {
-          b.hit = t; latest = b;
-          if (!b.found) { b.found = true; b.order = found++; announce(b); }
-          if (small() && !sel) { pickLabel.textContent = `ultimo segnale · ${code(b)} · tocca il radar per agganciarlo`; pickText.textContent = b.text; }
-        }
-      });
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, S, S);
-      ctx.drawImage(base, 0, 0, S, S);
-      ctx.globalAlpha = 0.22; ctx.drawImage(clutter, 0, 0, S, S); ctx.globalAlpha = 1;
-
-      if (!reduce) {
-        const N = 40;
-        for (let i = 0; i < N; i++) {
-          const a1 = sweep - (i / N) * TRAIL, a0 = sweep - ((i + 1) / N) * TRAIL;
-          ctx.fillStyle = `rgba(61,255,110,${0.32 * (1 - i / N) ** 2.2})`;
-          wedge(a0, a1 + 0.004); ctx.fill();
-        }
-        ctx.save(); wedge(sweep - TRAIL * 0.6, sweep); ctx.clip();
-        ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(clutter, 0, 0, S, S); ctx.drawImage(clutter, 0, 0, S, S);
-        ctx.restore();
+      if (!thr) { if (running) requestAnimationFrame(draw); return; }
+      const paged = document.documentElement.classList.contains('is-paged') && !reduce;
+      // la scena parte da capo a ogni ingresso
+      if (paged && !(sec.classList.contains('is-cur') && sec.__t0 != null && now >= sec.__t0)) {
+        if (ts !== null || shownIdx !== 0) { ts = null; cur = 0; prev.fill(' '); grid.fill(' '); show(0); }
+      } else {
+        if (ts === null) { ts = paged ? sec.__t0 : now - DEC * 2; cur = cur || 0; if (shownIdx !== cur) show(cur); }
+        if (paged && now - ts > PERIOD) { jump((cur + 1) % P.length, ts + PERIOD); }
       }
+      const live = ts !== null, el = live ? now - ts : 0, dec = live ? clamp(el / DEC, 0, 1.4) : 0;
+      const t = (reduce ? 1 : now) / 1000;
+      const key = `${live ? Math.floor(now / 50) : 'idle'}|${W}x${H}|${cur}`;
+      if (key === lastKey) { if (running && !reduce) requestAnimationFrame(draw); return; }
+      lastKey = key;
 
-      // velo scuro al centro per leggere il titolo
-      const veil = ctx.createRadialGradient(c, c, 0, c, c, R * 0.62);
-      veil.addColorStop(0, 'rgba(1,5,2,.72)'); veil.addColorStop(0.7, 'rgba(1,5,2,.5)'); veil.addColorStop(1, 'rgba(1,5,2,0)');
-      ctx.fillStyle = veil; ctx.beginPath(); ctx.arc(c, c, R * 0.62, 0, TAU); ctx.fill();
-      title(false);
-      if (!reduce) {
-        // il fascio accende le lettere che attraversa
-        ctx.save(); wedge(sweep - 0.32, sweep + 0.01); ctx.clip(); title(true); ctx.restore();
-        ctx.save(); wedge(sweep - 0.9, sweep - 0.32); ctx.clip(); ctx.globalAlpha = 0.35; title(true); ctx.restore();
-        ctx.globalAlpha = 1;
-        ctx.save(); ctx.shadowColor = 'rgba(120,255,160,.9)'; ctx.shadowBlur = 12;
-        ctx.strokeStyle = 'rgba(190,255,205,.95)'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(c, c); ctx.lineTo(c + Math.cos(sweep) * R, c + Math.sin(sweep) * R); ctx.stroke(); ctx.restore();
+      if (live) render(cur, t);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      ctx.font = FONT(); ctx.textBaseline = 'top';
+      const n = N(), m = M();
+      buckets.forEach((b) => (b.length = 0));
+      const put = (hot, a, chr, x, y) => { const l = Math.max(0, Math.min(LV - 1, Math.round(a * (LV - 1)))); buckets[(hot ? LV : 0) + l].push(chr, x, y); };
+      for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) {
+        const k = y * n + x, th = thr[k];
+        let chr, a, hot = false;
+        if (!live) { chr = ' '; }
+        else if (th < dec - 0.2) { chr = grid[k]; a = 0.3 + val[k] * 0.7; hot = val[k] > 0.8; }
+        else if (th < dec) { chr = SCR[(Math.floor(t * 30) + x * 7 + y * 13) % SCR.length]; a = 0.9; hot = true; }
+        else { chr = prev[k]; a = 0.35; }
+        if (chr !== ' ') put(hot, a, chr, ax + x * cw, ay + y * ch);
       }
+      // la cornice, come una finestra a caratteri, col nome del file
+      const fx = ax - cw, fy = ay - ch, fw = n + 2, label = `[ ${P[cur].file} ]`;
+      const top = '+-' + label + '-'.repeat(Math.max(0, fw - 3 - label.length)) + '+';
+      const bot = '+' + '-'.repeat(fw - 2) + '+';
+      for (let j = 0; j < top.length; j++) put(j > 1 && j < 2 + label.length, 0.55, top[j], fx + j * cw, fy);
+      for (let j = 0; j < bot.length; j++) put(false, 0.4, bot[j], fx + j * cw, ay + m * ch);
+      for (let y = 0; y < m; y++) { put(false, 0.4, '|', fx, ay + y * ch); put(false, 0.4, '|', ax + n * cw, ay + y * ch); }
+      for (let k = 0; k < buckets.length; k++) {
+        const q = buckets[k]; if (!q.length) continue;
+        const hot = k >= LV, l = k % LV;
+        ctx.fillStyle = hot ? '#c8ffd6' : '#3dff6e'; ctx.globalAlpha = 0.12 + (l / (LV - 1)) * 0.88;
+        for (let i = 0; i < q.length; i += 3) ctx.fillText(q[i], q[i + 1], q[i + 2]);
+      }
+      ctx.globalAlpha = 1;
 
-      // segnali: lampeggiano e mostrano l'idea per un attimo
-      const fs = Math.max(11, S * 0.017);
-      ctx.font = `${fs}px "Geist Mono", monospace`; ctx.textBaseline = 'middle';
-      blips.forEach((b) => {
-        if (!b.found) return;
-        const [x, y] = pos(b), age = t - b.hit;
-        const on = b === sel, hv = b === hover;
-        const k = Math.max(0.22, Math.exp(-age / 1.9));
-        const col = on ? '235,255,240' : '120,255,150';
-        const gr = ctx.createRadialGradient(x, y, 0, x, y, 16);
-        gr.addColorStop(0, `rgba(${col},${0.9 * k})`); gr.addColorStop(1, `rgba(${col},0)`);
-        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, 16, 0, TAU); ctx.fill();
-        ctx.fillStyle = on ? '#ffffff' : `rgba(220,255,228,${0.5 + 0.5 * k})`;
-        ctx.beginPath(); ctx.arc(x, y, on || hv ? 4 : 3, 0, TAU); ctx.fill();
-        if (age < 0.9) { ctx.strokeStyle = `rgba(${col},${1 - age / 0.9})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 5 + age * 34, 0, TAU); ctx.stroke(); }
-        if (on) brackets(x, y, 14, '#eaffef');
-        // il testo va verso il centro, così non esce dal cerchio
-        const inward = x > c;
-        ctx.textAlign = inward ? 'right' : 'left';
-        const lx = x + (inward ? -14 : 14);
-        const flash = reduce ? 0 : clamp(1 - (age - 1.6) / 0.8, 0, 1);
-        if (!small() && (on || hv || flash > 0.02)) {
-          const lines = wrap(b.text, S < 520 ? 16 : 22);
-          const top = y - ((lines.length + 1) * fs * 1.25) / 2 + fs * 0.6;
-          ctx.globalAlpha = on || hv ? 1 : flash;
-          ctx.fillStyle = on ? 'rgba(235,255,240,.95)' : 'rgba(61,255,110,.8)';
-          ctx.fillText(code(b), lx, top);
-          ctx.fillStyle = on ? '#ffffff' : '#dfffe6';
-          lines.forEach((ln, i) => ctx.fillText(ln, lx, top + (i + 1) * fs * 1.25));
-          ctx.globalAlpha = 1;
-        } else {
-          ctx.fillStyle = `rgba(61,255,110,${0.35 + 0.6 * k})`;
-          ctx.fillText(code(b), lx, y);
-        }
-      });
-      if (running) requestAnimationFrame(draw);
+      const frac = live ? clamp(el / PERIOD, 0, 1) : 0;
+      bar.style.width = (((cur + (paged ? frac : 1)) / P.length) * 100).toFixed(1) + '%';
+      stateEl.textContent = !live ? 'in attesa' : dec < 1.2 ? 'decodifica in corso' : 'in onda';
+      pctEl.textContent = `progetto ${String(cur + 1).padStart(2, '0')}/${String(P.length).padStart(2, '0')}`;
+      if (running && !reduce) requestAnimationFrame(draw);
     };
 
-    setup(); scan();
-    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); if (!running) draw(); }, 150); });
-    document.fonts && document.fonts.ready.then(() => { setup(); if (!running) draw(); });
-    whenVisible($('#idee'), (v) => {
-      if (v && !running && !reduce) { running = true; last = performance.now(); requestAnimationFrame(draw); }
-      else if (!v) running = false;
-      if (reduce) draw();
-    });
+    setup(); show(0); draw();
+    document.fonts && document.fonts.load('40px "VT323"').then(() => { setup(); draw(); });
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); draw(); }, 150); });
+    sec.__paint = () => { if (!running) draw(); };
+    whenVisible(sec, (v) => { if (v && !running) { running = true; requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
   })();
 
   /* ---------- origine: dalla Calabria al mondo, in caratteri ASCII ----------
@@ -1468,11 +1373,11 @@
     root.classList.add('is-paged');
     $$('.reveal').forEach((el) => el.classList.add('in'));
     const pager = $('#pager'), ribbon = $('.ribbon'), footer = $('.footer'), navEl = $('#nav');
-    const FULL = ['top', 'origine', 'fondatore'];             // schermate a tutto schermo, già composte
+    const FULL = ['top', 'lavori', 'origine', 'fondatore'];             // schermate a tutto schermo, già composte
     const screens = () => [...$$('main > section'), footer];
 
     // i pezzi di ogni schermata che entrano in cascata quando compare
-    const GROUPS = '.section-head, .spectrum__list, .work__grid, .contact__intro, .ideas__console, .footer__row, .form__body';
+    const GROUPS = '.section-head, .spectrum__list, .contact__intro, .footer__row, .form__body';
     screens().forEach((sec) => {
       if (FULL.includes(sec.id)) return;
       let k = 0;
@@ -1519,7 +1424,7 @@
       root.style.setProperty('--nav-h', navEl.offsetHeight + 'px');
       pages = screens().map((sec) => {
         apply({ sec, zoom: 1 });
-        if (sec.id === 'origine' || sec.id === 'fondatore') return { sec, zoom: 1 };
+        if (FULL.includes(sec.id)) return { sec, zoom: 1 };
         if (sec.id === 'manifesto') fill(sec, room(sec));
         if (sec.id === 'metodo') stretch(sec, room(sec));
         const h = sec.getBoundingClientRect().height, avail = room(sec);
