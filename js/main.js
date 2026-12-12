@@ -6,9 +6,10 @@
   const $ = (s, c = document) => c.querySelector(s);
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
   const F_PATH = $('#f-path').getAttribute('d');
-  // il sito non scorre: si riforma in ASCII a ogni passo (tranne con movimento ridotto)
-  const STEPPED = !reduce;
-  if (STEPPED) document.documentElement.classList.add('is-stepped');
+  // il sito scorre; un filo di caratteri accompagna lo scorrimento e compone ogni zona
+  const STEPPED = false;
+  const THREAD = !reduce;
+  if (THREAD) document.documentElement.classList.add('is-threaded');
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -328,7 +329,7 @@
   const lightWords = () => {
     const r = mText.getBoundingClientRect();
     const p = (innerHeight * 0.8 - r.top) / (r.height + innerHeight * 0.25);
-    const n = reduce ? words.length : STEPPED ? (r.top < innerHeight && r.bottom > 0 ? words.length : 0) : Math.round(clamp(p, 0, 1) * words.length);
+    const n = reduce || THREAD ? words.length : STEPPED ? (r.top < innerHeight && r.bottom > 0 ? words.length : 0) : Math.round(clamp(p, 0, 1) * words.length);
     words.forEach((w, i) => w.classList.toggle('on', i < n));
   };
   let mTick = false;
@@ -506,9 +507,14 @@
       last = '';
     };
 
+    // la corrente parte quando il circuito entra in vista e lo attraversa da sola; uscito, si riarma
+    let pt0 = null;
     const progress = (now) => {
-      if (reduce || !document.documentElement.classList.contains('is-paged')) return 1;
-      return sec.classList.contains('is-cur') && sec.__t0 != null ? clamp((now - sec.__t0) / DUR, 0, 1) : 0;
+      if (reduce) return 1;
+      const r = box.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) pt0 = null;
+      else if (pt0 === null && r.top < innerHeight * 0.75) pt0 = now;
+      return pt0 === null ? 0 : clamp((now - pt0) / DUR, 0, 1);
     };
     const glow = (x, y, r, a) => {
       const gl = ctx.createRadialGradient(x, y, 0, x, y, r);
@@ -730,8 +736,8 @@
       if (paged && !(sec.classList.contains('is-cur') && sec.__t0 != null && now >= sec.__t0)) {
         if (ts !== null || shownIdx !== 0) { ts = null; cur = 0; prev.fill(' '); grid.fill(' '); show(0); }
       } else {
-        if (ts === null) { ts = paged ? sec.__t0 : now - DEC * 2; cur = cur || 0; if (shownIdx !== cur) show(cur); }
-        if (paged && now - ts > PERIOD) { jump((cur + 1) % P.length, ts + PERIOD); }
+        if (ts === null) { ts = paged ? sec.__t0 : reduce ? now - DEC * 2 : now; cur = cur || 0; if (shownIdx !== cur) show(cur); }
+        if (!reduce && now - ts > PERIOD) { jump((cur + 1) % P.length, ts + PERIOD); }
       }
       const live = ts !== null, el = live ? now - ts : 0, dec = live ? clamp(el / DEC, 0, 1.4) : 0;
       const t = (reduce ? 1 : now) / 1000;
@@ -1369,392 +1375,245 @@
     location.href = `mailto:ciao@fotonica.it?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyTxt)}`;
   });
   $$('input, textarea', form).forEach((el) => el.addEventListener('input', () => el.removeAttribute('aria-invalid')));
-  /* ---------- schermate: il sito non scorre, si riforma in ASCII ---------- */
-  if (STEPPED) (() => {
-    const root = document.documentElement;
-    root.classList.add('is-paged');
+  /* ---------- il filo: una fibra di caratteri segue lo scorrimento e compone ogni zona ----------
+     una testa di luce scende lungo la fibra insieme allo scroll; dove passa, la fibra si sfilaccia
+     e i suoi caratteri volano a comporre titoli, testi e cornici. Composti, lasciano il posto al vero. */
+  if (THREAD) (() => {
     $$('.reveal').forEach((el) => el.classList.add('in'));
-    const pager = $('#pager'), ribbon = $('.ribbon'), footer = $('.footer'), navEl = $('#nav');
-    const FULL = ['top', 'lavori', 'origine', 'fondatore'];             // schermate a tutto schermo, già composte
-    const screens = () => [...$$('main > section'), footer];
-
-    // i pezzi di ogni schermata che entrano in cascata quando compare
-    const GROUPS = '.section-head, .spectrum__list, .contact__intro, .footer__row, .form__body';
-    screens().forEach((sec) => {
-      if (FULL.includes(sec.id)) return;
-      let k = 0;
-      const mark = (el) => { if (el.matches(GROUPS)) [...el.children].forEach(mark); else { el.dataset.k = ''; el.style.setProperty('--k', k++); } };
-      [...sec.children].forEach(mark);
-    });
-
-    // una schermata = una sezione intera: se non ci sta, si stringe finché ci sta. Mai divisa.
-    let pages = [], idx = 0, busy = false, cur = null;
-    const apply = (pg) => {
-      screens().forEach((sc) => { sc.classList.toggle('is-cur', sc === pg.sec); if (sc !== pg.sec) sc.style.zoom = ''; });
-      if (ribbon) ribbon.classList.toggle('is-cur', pg.sec.id === 'manifesto');
-      root.classList.toggle('is-full', FULL.includes(pg.sec.id));
-      root.classList.toggle('is-foot', pg.sec === footer);
-      root.classList.toggle('is-deep', pg.sec.id !== 'top');
-      pg.sec.style.zoom = pg.zoom === 1 ? '' : pg.zoom;
-      cur = pg;
-    };
-    const room = (sec) => {
-      if (FULL.includes(sec.id)) return innerHeight;
-      const rib = sec.id === 'manifesto' && ribbon ? ribbon.offsetHeight : 0;
-      return innerHeight - navEl.offsetHeight - rib - 24;
-    };
-    // il manifesto riempie la schermata: il corpo più grande con cui il testo ci sta tutto
-    const fill = (sec, avail) => {
-      const t = $('#manifestoText');
-      let lo = 14, hi = 240;
-      for (let k = 0; k < 16; k++) {
-        const mid = (lo + hi) / 2;
-        t.style.fontSize = mid + 'px';
-        if (sec.getBoundingClientRect().height <= avail && t.scrollWidth <= t.clientWidth + 1) lo = mid; else hi = mid;
-      }
-      t.style.fontSize = Math.floor(lo) + 'px';
-    };
-    // la mappa del metodo prende tutto lo spazio che resta sotto il titolo
-    const stretch = (sec, avail) => {
-      const r = $('#route'); if (!r) return;
-      r.style.height = '';
-      const extra = avail - sec.getBoundingClientRect().height;
-      r.style.height = Math.max(320, r.getBoundingClientRect().height + extra) + 'px';
-    };
-    const build = () => {
-      const keep = cur && cur.sec;
-      root.style.setProperty('--nav-h', navEl.offsetHeight + 'px');
-      pages = screens().map((sec) => {
-        apply({ sec, zoom: 1 });
-        if (FULL.includes(sec.id)) return { sec, zoom: 1 };
-        if (sec.id === 'manifesto') fill(sec, room(sec));
-        if (sec.id === 'metodo') stretch(sec, room(sec));
-        const h = sec.getBoundingClientRect().height, avail = room(sec);
-        return { sec, zoom: h > avail + 1 ? Math.max(0.5, avail / h) : 1 };
-      });
-      const i = keep ? pages.findIndex((p) => p.sec === keep) : 0;
-      show(Math.max(0, i));
-      // le tele (particelle, radar, mappa, ritratto) si erano misurate prima dell'impaginazione: si rimisurano
-      relayout = true; dispatchEvent(new Event('resize')); relayout = false;
-    };
-    let relayout = false;
-    const pagerText = () => { if (pager) pager.textContent = `${String(idx + 1).padStart(2, '0')}/${String(pages.length).padStart(2, '0')}`; };
-    const show = (i) => {
-      const prev = cur && cur.sec;
-      const next = pages[i].sec;
-      if (prev !== next) {
-        if (prev) prev.__t0 = null;
-        // Calabria e ritratto ripartono da capo: fermi al primo fotogramma finché la scena non è svelata
-        next.__t0 = busy ? Infinity : performance.now();
-      }
-      apply(pages[i]); idx = i; pagerText();
-      if (next.__paint) next.__paint();
-      scrollTo(0, 0);
-      dispatchEvent(new Event('scroll'));
-    };
-    let enterT = 0;
-    const enter = (sec, dir) => {
-      $$('.is-enter').forEach((el) => el.classList.remove('is-enter'));
-      sec.style.setProperty('--dir', dir);
-      void sec.offsetWidth;
-      sec.classList.add('is-enter');
-      clearTimeout(enterT); enterT = setTimeout(() => sec.classList.remove('is-enter'), 1600);
-    };
-
-    /* ---- l'effetto: la schermata diventa caratteri, i caratteri diventano la schermata nuova ---- */
     const cv = document.createElement('canvas');
-    cv.className = 'morph'; cv.setAttribute('aria-hidden', 'true');
+    cv.className = 'thread'; cv.setAttribute('aria-hidden', 'true');
     body.appendChild(cv);
     const ctx = cv.getContext('2d');
     const RAMP = ' .:-=+*#%@', SCR = '!<>-_\\/[]{}=+*^?#01$%&';
     const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
-    let W = 0, H = 0, dpr = 1, fs = 13, cw = 8, chh = 15, cols = 0, rows = 0;
-    let thrD = null, thrU = null, jit = null, spark = null;      // soglie per cella, calcolate una volta
+    let W = 0, H = 0, dpr = 1, fs = 13, cw = 8, chh = 15, fx0 = 20, amp = 8;
     const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
-    const size = () => {
-      const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 1.5);
-      if (w === W && h === H && d === dpr && thrD) return;
-      W = w; H = h; dpr = d;
-      cv.width = W * dpr; cv.height = H * dpr;
-      fs = W < 600 ? 10 : 13;
-      ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; chh = Math.round(fs * 1.15);
-      cols = Math.ceil(W / cw); rows = Math.ceil(H / chh);
-      const n = cols * rows;
-      thrD = new Float32Array(n); thrU = new Float32Array(n); jit = new Float32Array(n); spark = new Uint8Array(n);
-      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-        const i = r * cols + c, h1 = hash(c, r);
-        // il fronte attraversa lo schermo nel verso del movimento, sfrangiato
-        thrD[i] = (r / rows) * 0.8 + h1 * 0.2;
-        thrU[i] = (1 - r / rows) * 0.8 + h1 * 0.2;
-        jit[i] = hash(c + 3.1, r + 7.7);
-        spark[i] = hash(c + 9.3, r + 1.9) < 0.035 ? 1 : 0;
-      }
+
+    /* ---- le zone da comporre: i pezzi di ogni sezione, uno per uno ---- */
+    const GROUPS = '.section-head, .spectrum__list, .contact__intro, .footer__row, .work__stage, .work__copy, .origin__sticky, .origin__copy, .man__sticky, .man__copy';
+    const NOPE = 'canvas, svg, script, .route, .origin__progress, .origin__hud, .man__hud, .work__hud, [hidden]';
+    const units = [];
+    const add = (el, inline = false) => units.push({ el, inline, cells: null, stick: el.closest('.origin__sticky, .man__sticky'), shown: -1 });
+    const walk = (el) => {
+      if (el.matches(NOPE)) return;
+      if (el.id === 'manifestoText') { $$('.w', el).forEach((w) => add(w, true)); return; }
+      if (el.matches(GROUPS)) { [...el.children].forEach(walk); return; }
+      add(el);
     };
+    [...$$('main > section:not(#top)'), $('.footer')].forEach((sec) => [...sec.children].forEach(walk));
+    const labels = $$('main > section:not(#top) .label');
+
+    /* ---- ogni zona diventa una mappa di caratteri, relativa al suo angolo ---- */
     const mask = document.createElement('canvas');
     const mg = mask.getContext('2d', { willReadFrequently: true });
-    const SKIP = '.boot, .sr-only, .skip-link, .nav, .cursor, .grain, .morph, script, style, noscript, [hidden]';
-
-    // fotografa la schermata visibile in una mappa di luce, poi in caratteri
-    const capture = () => {
-      const mw = cols * 2, mh = rows * 2, sx = mw / W, sy = mh / H;
+    const range = document.createRange();
+    const raster = (u) => {
+      const el = u.el, R = el.getBoundingClientRect();
+      u.cells = [];
+      if (!R.width || !R.height || (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true }))) return;
+      const cols = Math.ceil(R.width / cw) + 1, rows = Math.ceil(R.height / chh) + 1;
+      const mw = cols * 2, mh = rows * 2;
       mask.width = mw; mask.height = mh;
       mg.setTransform(1, 0, 0, 1, 0, 0); mg.fillStyle = '#000'; mg.fillRect(0, 0, mw, mh);
-      mg.setTransform(sx, 0, 0, sy, 0, 0);
-      const scopes = [cur.sec]; if (ribbon && ribbon.classList.contains('is-cur')) scopes.push(ribbon);
-      const z = cur.zoom || 1;
-      const inView = (r) => r.bottom > 0 && r.top < H && r.right > 0 && r.left < W && r.width > 0 && r.height > 0;
-      const shown = (el) => !el.closest(SKIP) && (!el.checkVisibility || el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-      scopes.forEach((scope) => {
-        // le tele (particelle, radar, mappa, ritratto) entrano così come sono, schiarite
-        $$('canvas', scope).forEach((c) => {
-          if (!shown(c) || !c.width || !c.height) return;
-          const r = c.getBoundingClientRect();
-          if (!inView(r)) return;
-          try { mg.globalAlpha = 1; mg.filter = 'brightness(3.2)'; mg.drawImage(c, r.left, r.top, r.width, r.height); } catch (e) { /* tela vuota */ }
-          mg.filter = 'none';
-        });
-        // cornici di finestre, bottoni e campi
-        mg.strokeStyle = '#fff'; mg.lineWidth = 2;
-        $$('.win, .term, .btn, .ideas__form', scope).forEach((el) => {
-          if (!shown(el)) return;
-          const r = el.getBoundingClientRect();
-          if (inView(r)) { mg.globalAlpha = 0.7; mg.strokeRect(r.left, r.top, r.width, r.height); }
-        });
-        // testi: i titoli con le loro lettere, il resto come righe
-        const tw = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
-        const range = document.createRange(), styles = new Map();
-        for (let n = tw.nextNode(); n; n = tw.nextNode()) {
-          const txt = n.nodeValue;
-          if (!txt.trim()) continue;
-          const el = n.parentElement;
-          if (!el || !shown(el)) continue;
-          range.selectNodeContents(n);
-          const br = range.getBoundingClientRect();
-          if (!inView(br)) continue;
-          let cs = styles.get(el); if (!cs) { cs = getComputedStyle(el); styles.set(el, cs); }
-          const size = parseFloat(cs.fontSize) * (scope === cur.sec ? z : 1);
-          mg.fillStyle = '#fff';
-          if (size >= 22) {
-            mg.globalAlpha = 1; mg.font = `${cs.fontWeight} ${size}px ${cs.fontFamily}`; mg.textBaseline = 'middle';
-            const re = /\S+/g; let m;
-            while ((m = re.exec(txt))) {
-              range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
-              const r = range.getBoundingClientRect();
-              if (inView(r)) mg.fillText(m[0], r.left, r.top + r.height / 2);
-            }
-          } else {
-            mg.globalAlpha = el.closest('a, button, .mono, label') ? 0.5 : 0.38;
-            for (const r of range.getClientRects()) if (inView(r)) mg.fillRect(r.left, r.top + r.height * 0.3, r.width, r.height * 0.45);
+      mg.setTransform(2 / cw, 0, 0, 2 / chh, -R.left * 2 / cw, -R.top * 2 / chh);
+      // cornici: finestre, bottoni, campi
+      mg.strokeStyle = '#fff'; mg.lineWidth = 1.6; mg.globalAlpha = 0.75;
+      [el, ...$$('*', el)].forEach((e) => {
+        if (!e.matches('.win, .btn, input, textarea, .field--chips label span, .work__list button')) return;
+        const r = e.getBoundingClientRect(); if (r.width && r.height) mg.strokeRect(r.left, r.top, r.width, r.height);
+      });
+      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), styles = new Map();
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const txt = n.nodeValue;
+        if (!txt.trim()) continue;
+        const pe = n.parentElement;
+        if (!pe || pe.closest('svg, [hidden], .sr-only') || (pe.checkVisibility && !pe.checkVisibility({ visibilityProperty: true }))) continue;
+        let cs = styles.get(pe); if (!cs) { cs = getComputedStyle(pe); styles.set(pe, cs); }
+        const size = parseFloat(cs.fontSize);
+        if (size >= 22) {
+          // i titoli: la forma delle lettere, riempita di caratteri
+          mg.globalAlpha = 1; mg.fillStyle = '#fff'; mg.textBaseline = 'middle';
+          mg.font = `${cs.fontStyle} ${cs.fontWeight} ${size}px ${cs.fontFamily}`;
+          const re = /\S+/g; let m;
+          while ((m = re.exec(txt))) {
+            range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
+            const r = range.getBoundingClientRect();
+            if (r.width) mg.fillText(m[0], r.left, r.top + r.height / 2);
+          }
+        } else {
+          // i testi piccoli: le loro lettere vere, ognuna al suo posto
+          const hi = pe.closest('a, button, b, strong, em, .mono') ? 1 : 0;
+          for (let k = 0; k < txt.length; k++) {
+            const c = txt[k]; if (c === ' ' || c === '\n' || c === '\t') continue;
+            range.setStart(n, k); range.setEnd(n, k + 1);
+            const r = range.getClientRects()[0];
+            if (!r || !r.width) continue;
+            u.cells.push(cell(r.left - R.left, r.top + r.height / 2 - chh / 2 - R.top, c, 0.55 + hi * 0.3, R.width));
           }
         }
-      });
+      }
       mg.globalAlpha = 1;
       const d = mg.getImageData(0, 0, mw, mh).data;
-      const ch = new Array(cols * rows), val = new Float32Array(cols * rows);
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         let sum = 0;
-        for (let yy = 0; yy < 2; yy++) for (let xx = 0; xx < 2; xx++) {
-          const i = ((r * 2 + yy) * mw + c * 2 + xx) * 4;
-          sum += Math.max(d[i], d[i + 1], d[i + 2]);
-        }
+        for (let yy = 0; yy < 2; yy++) for (let xx = 0; xx < 2; xx++) sum += d[((r * 2 + yy) * mw + c * 2 + xx) * 4];
         const v = sum / (4 * 255);
-        val[r * cols + c] = v;
-        ch[r * cols + c] = v < 0.06 ? ' ' : RAMP[Math.min(RAMP.length - 1, 1 + Math.floor(v * (RAMP.length - 1)))];
+        if (v < 0.08) continue;
+        u.cells.push(cell(c * cw, r * chh, RAMP[Math.min(9, 1 + Math.floor(v * 9))], v, R.width));
       }
-      return { ch, val };
+    };
+    const cell = (x, y, ch, v, w) => { const j = hash(x * 0.37 + 1.3, y * 0.71 + 2.9); return { x, y, ch, v, j, sx: clamp(x / Math.max(320, w), 0, 1) }; };
+
+    /* ---- misure ---- */
+    const size = () => {
+      W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 1.5);
+      cv.width = W * dpr; cv.height = H * dpr;
+      fs = W < 600 ? 11 : 13;
+      ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; chh = Math.round(fs * 1.15);
+      // la fibra corre nel margine sinistro, a metà strada tra il bordo e il testo
+      const ref = $('#manifesto'), cl = ref.getBoundingClientRect().left + parseFloat(getComputedStyle(ref).paddingLeft);
+      fx0 = clamp(cl - Math.min(64, cl * 0.5), 7, 400); amp = clamp(cl * 0.22, 2.5, 16);
+    };
+    const build = () => { size(); units.forEach(raster); };
+    const fiberX = (d) => fx0 + amp * Math.sin(d / 190) * (0.65 + 0.35 * Math.sin(d / 610 + 1.3));
+    const startDoc = () => $('#manifesto').getBoundingClientRect().top + scrollY - 70;
+
+    /* ---- la testa: insegue lo scroll con un filo di inerzia ---- */
+    let head = -1, reach = 0, last = performance.now(), lastS = 0;
+    addEventListener('scroll', () => { lastS = performance.now(); }, { passive: true });
+    const span = () => Math.max(200, H * 0.32);
+    const headGoal = (now) => {
+      // mentre si scorre la luce guida a tre quarti dello schermo;
+      // appena ci si ferma corre giù e finisce di comporre tutto ciò che si vede
+      const full = scrollY + H + span() + 40;
+      if (now - lastS > 240) reach = Math.max(reach, full);
+      reach = Math.min(reach, full);
+      return Math.max(scrollY + H * 0.84, reach);
     };
 
-    // disegno a gruppi di colore e intensità: pochi cambi di stato, scorre liscio
-    const LV = 8, buckets = Array.from({ length: LV * 2 }, () => []);
-    const put = (hot, a, ch, x, y) => { const l = Math.max(0, Math.min(LV - 1, Math.round(a * (LV - 1)))); buckets[(hot ? LV : 0) + l].push(ch, x, y); };
-    const band = (front, dir) => {
-      // la riga di scansione che guida il fronte
-      const rr = clamp((front - 0.1) / 0.8, -0.2, 1.2);
-      const y = (dir > 0 ? rr : 1 - rr) * H;
-      if (y < -80 || y > H + 80) return;
-      const g = ctx.createLinearGradient(0, y - 70, 0, y + 70);
-      g.addColorStop(0, 'rgba(61,255,110,0)'); g.addColorStop(0.5, 'rgba(61,255,110,.16)'); g.addColorStop(1, 'rgba(61,255,110,0)');
-      ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1;
-      ctx.fillStyle = g; ctx.fillRect(0, y - 70, W, 140);
-      ctx.fillStyle = 'rgba(200,255,214,.35)'; ctx.fillRect(0, y - 0.5, W, 1);
-      ctx.globalCompositeOperation = 'source-over';
+    // disegno a gruppi di colore e intensità: pochi cambi di stato
+    const LV = 7, buckets = Array.from({ length: LV * 2 }, () => []);
+    const put = (hot, a, ch, x, y) => {
+      if (a <= 0.02 || y < -chh || y > H + chh) return;
+      buckets[(hot ? LV : 0) + Math.max(0, Math.min(LV - 1, Math.round(a * (LV - 1))))].push(ch, x, y);
     };
-    // p1: la schermata vecchia si sfalda; p2: la nuova si assesta. Tra le due, caratteri in volo.
-    // un'onda attraversa lo schermo nel verso del gesto: davanti la schermata vecchia, sul fronte i caratteri
-    // si rimescolano, dietro la nuova si ricompone; chi è appena atterrato scivola ancora al suo posto.
-    const BAND = 0.14;
-    const paint = (A, B, f, dir, t, s = 0, vel = 0) => {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.globalAlpha = 1; ctx.fillStyle = '#010402'; ctx.fillRect(0, 0, W, H);
-      ctx.font = FONT(); ctx.textBaseline = 'top';
-      const thr = dir > 0 ? thrD : thrU, tick = Math.floor(t * 26);
-      // più veloce il gesto, più lunga la scia dei caratteri in volo
-      const drift = -dir * chh * (1.2 + Math.min(3, Math.abs(vel) * 1.1));
-      // la vecchia sale e si sfalda, la nuova arriva da sotto e si assesta: ogni carattere col suo passo
-      const oA = -dir * s * H * 0.16, oB = dir * (1 - s) * H * 0.16;
-      for (let r = 0; r < rows; r++) {
-        const y0 = r * chh;
-        for (let c = 0, i = r * cols; c < cols; c++, i++) {
-          const th = thr[i], x = c * cw, k = 0.8 + 0.4 * jit[i];
-          const a = A.ch[i] !== ' ', b = B ? B.ch[i] !== ' ' : false;
-          if (th >= f) { if (a) put(A.val[i] > 0.82, 0.25 + 0.75 * A.val[i], A.ch[i], x, y0 + oA * k); continue; }
-          const g = SCR[Math.floor(hash(c + tick, r) * SCR.length)];
-          if (th >= f - BAND || !B) {
-            // il fronte: caratteri accesi che si rimescolano
-            if (!a && !b && !spark[i]) continue;
-            put(true, 0.95, g, x, y0 + (B ? oB : oA) * k + drift * 0.6 * jit[i]);
-            continue;
-          }
-          if (!b) continue;
-          // dietro il fronte: la schermata nuova; gli ultimi arrivati scivolano ancora
-          const settle = clamp(1 - (f - BAND - th) / 0.16, 0, 1);
-          put(B.val[i] > 0.82 || settle > 0.7, 0.25 + 0.75 * B.val[i], settle > 0.6 && jit[i] > 0.75 ? g : B.ch[i], x, y0 + oB * k + drift * settle * jit[i]);
-        }
-      }
+    const flush = () => {
       for (let k = 0; k < buckets.length; k++) {
         const q = buckets[k]; if (!q.length) continue;
         ctx.fillStyle = k >= LV ? '#eaffef' : '#3dff6e';
-        ctx.globalAlpha = 0.18 + 0.82 * ((k % LV) / (LV - 1));
+        ctx.globalAlpha = 0.15 + 0.85 * ((k % LV) / (LV - 1));
         for (let j = 0; j < q.length; j += 3) ctx.fillText(q[j], q[j + 1], q[j + 2]);
         q.length = 0;
       }
-      band(f - BAND / 2, dir);
     };
+    const ease3 = (t) => 1 - Math.pow(1 - t, 3);
 
-    /* ---- la transizione segue il gesto: s va da 0 (schermata di partenza) a 1 (schermata nuova) ----
-       la rotella o il dito la trascinano; quando si lascia, finisce da sola o torna indietro. */
-    const FADE = 260;
-    let tr = null, pending = 0;
-    const begin = (i, dir) => {
-      size();
-      const A = capture();
-      busy = true;
-      const now = performance.now();
-      tr = { i, dir, A, B: null, s: 0, ps: 0, goal: null, vel: 0, from: idx, prevSec: cur.sec, saved: cur.sec.__t0, swapped: false, wait: 0, fadeAt: 0, cancel: false, last: now };
-      cv.style.opacity = 0; cv.style.display = 'block';
-      paint(A, null, 0, dir, now / 1000, 0, 0);
-      requestAnimationFrame(loop);
-    };
-    const release = (goal) => { if (tr && !tr.fadeAt) tr.goal = goal; };
-    const finish = () => {
-      cv.style.display = 'none'; tr = null; busy = false;
-      if (pending) { const d = pending; pending = 0; go(d); }
-    };
-    const loop = (now) => {
-      const T = tr; if (!T) return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - T.last) / 1000)); T.last = now;
-      // lasciato andare: corre verso la meta, svelto all'inizio e morbido in fondo
-      if (T.goal !== null && !T.fadeAt) {
-        const goal = T.goal === 1 && !T.B ? Math.min(1, Math.max(T.s, 0.12)) : T.goal;
-        const d = goal - T.s;
-        T.s = Math.abs(d) < 0.003 ? goal : T.s + d * (1 - Math.exp(-dt * 6.5)) + Math.sign(d) * Math.min(Math.abs(d), dt * 0.55);
-      }
-      T.vel = T.vel * 0.7 + ((T.s - T.ps) / dt) * 0.3; T.ps = T.s;
-      // la schermata vera passa sotto ai caratteri appena questi la coprono del tutto
-      if (!T.swapped && T.s >= 0.06) { T.swapped = true; show(T.i); T.wait = 0; }
-      else if (T.swapped && !T.B && ++T.wait >= 2) T.B = capture();   // le tele nuove hanno già disegnato
-      if (!T.fadeAt && T.goal === 1 && T.s >= 1 && T.B) { T.fadeAt = now; enter(cur.sec, T.dir); if (cur.sec.__t0 === Infinity) cur.sec.__t0 = now; }
-      if (!T.fadeAt && T.goal === 0 && T.s <= 0) {
-        if (T.swapped) { show(T.from); T.prevSec.__t0 = T.saved; }   // ripensamento: si torna dov'eri, senza ripartire da capo
-        T.fadeAt = now; T.cancel = true;
-      }
-      const fade = T.fadeAt ? clamp((now - T.fadeAt) / FADE, 0, 1) : 0;
-      cv.style.opacity = T.fadeAt ? 1 - fade * fade : T.swapped ? 1 : clamp(T.s / 0.06, 0, 1);
-      paint(T.A, T.cancel ? null : T.B, T.cancel ? 0 : T.s * (1 + BAND + 0.18), T.dir, now / 1000, T.s, T.vel);
-      if (fade >= 1) { finish(); return; }
-      requestAnimationFrame(loop);
-    };
+    const frame = (now) => {
+      requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const t = now / 1000, tick = Math.floor(t * 22), sy = scrollY, SP = span();
+      const goal = headGoal(now);
+      if (head < 0) head = sy > 40 ? sy + H * 0.25 : goal;
+      // se si salta lontano (un link) la testa non rifà tutta la strada
+      if (goal - head > H * 1.4) head = goal - H * 1.4;
+      if (head - goal > H * 1.4) head = goal + H * 1.4;
+      head += (goal - head) * (1 - Math.exp(-dt * 6));
+      if (Math.abs(goal - head) < 0.3) head = goal;
 
-    const goTo = (i) => {
-      i = clamp(i, 0, pages.length - 1);
-      if (i === idx && !busy) return;
-      if (busy) { pending = i > idx ? 1 : -1; return; }
-      begin(i, i > idx ? 1 : -1); release(1);
-    };
-    const go = (d) => { if (busy) { pending = d; return; } goTo(idx + d); };
-    const canGo = (dir) => idx + dir >= 0 && idx + dir < pages.length;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.font = FONT(); ctx.textBaseline = 'top';
 
-    /* ---- comandi: rotella, tasti, tocco, link interni ---- */
-    let lastWheel = 0, gestureUsed = false, lastAbs = 0, wheelDrag = false, wheelT = 0;
-    const blocked = () => body.classList.contains('is-booting') || $('#navLinks').classList.contains('is-open');
-    const typing = (t) => t && t.closest && t.closest('input, textarea, select, [contenteditable]');
-    addEventListener('wheel', (e) => {
-      if (blocked()) return;
-      const ta = e.target.closest && e.target.closest('textarea');
-      if (ta && ta.scrollHeight > ta.clientHeight) return;
-      e.preventDefault();
-      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
-      const now = performance.now(), gap = now - lastWheel, abs = Math.abs(dy);
-      lastWheel = now;
-      // gesto nuovo: dopo una pausa, oppure una spinta che riparte mentre l'inerzia si spegneva
-      if (gap > 160 || (abs > 30 && abs > lastAbs * 2.2 && lastAbs < 14)) gestureUsed = false;
-      lastAbs = abs;
-      if (abs < 1) return;
-      const dir = dy > 0 ? 1 : -1;
-      if (wheelDrag && tr && tr.goal === null) {
-        // il gesto in corso trascina i caratteri
-        tr.s = clamp(tr.s + (dy * tr.dir) / (innerHeight * 0.85), 0, 1);
-        if (tr.s >= 1) { release(1); wheelDrag = false; }
-      } else if (!gestureUsed) {
-        gestureUsed = true;
-        if (busy) { pending = dir; }
-        else if (canGo(dir)) {
-          begin(idx + dir, dir);
-          // la rotella a scatti fa un passo intero; il trackpad trascina
-          if (abs >= 60) release(1);
-          else { wheelDrag = true; tr.s = clamp(abs / (innerHeight * 0.85), 0, 1); }
+      /* la fibra: accesa fin dove è arrivata la testa, puntinata più avanti */
+      const d0 = Math.max(startDoc(), sy - chh * 2), hv = head - sy;
+      const k0 = Math.ceil(d0 / chh), k1 = Math.floor((sy + H + chh) / chh);
+      for (let k = k0; k <= k1; k++) {
+        const d = k * chh, y = d - sy, x = fiberX(d);
+        if (d <= head) {
+          const flow = 0.5 + 0.5 * Math.sin(k * 0.55 - t * 7);
+          const near = smooth(SP * 1.2, 0, head - d);
+          const slope = fiberX(d + chh) - x;
+          const ch = Math.abs(slope) < cw * 0.18 ? (flow > 0.55 ? '|' : ':') : slope > 0 ? '\\' : '/';
+          put(flow > 0.86 || near > 0.6, 0.3 + 0.45 * flow + 0.25 * near, ch, x - cw / 2, y);
+        } else if (k % 2 === 0) {
+          put(false, 0.22 * (1 - smooth(0, H * 0.5, d - head)), '.', x - cw / 2, y);
         }
       }
-      clearTimeout(wheelT);
-      wheelT = setTimeout(() => { if (wheelDrag && tr && tr.goal === null) release(tr.s > 0.12 ? 1 : 0); wheelDrag = false; }, 130);
-    }, { passive: false });
-    addEventListener('keydown', (e) => {
-      if (blocked() || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-      const k = e.key;
-      if (k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) { e.preventDefault(); if (!e.repeat || !busy) go(1); }
-      else if (k === 'ArrowUp' || k === 'PageUp' || (k === ' ' && e.shiftKey)) { e.preventDefault(); if (!e.repeat || !busy) go(-1); }
-      else if (k === 'Home') { e.preventDefault(); goTo(0); }
-      else if (k === 'End') { e.preventDefault(); goTo(pages.length - 1); }
-    });
-    // col dito: i caratteri seguono il pollice; lasciando, decide la distanza o lo slancio
-    let tY = null, tLastY = 0, tLastT = 0, tVel = 0, touchDrag = false;
-    addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1) { tY = null; return; }
-      tY = tLastY = e.touches[0].clientY; tLastT = performance.now(); tVel = 0; touchDrag = false;
-    }, { passive: true });
-    addEventListener('touchmove', (e) => {
-      if (blocked() || typing(e.target) || tY === null) return;
-      e.preventDefault();
-      const y = e.touches[0].clientY, now = performance.now(), dy = tY - y;
-      tVel = tVel * 0.5 + ((tLastY - y) / Math.max(1, now - tLastT)) * 0.5; tLastY = y; tLastT = now;
-      if (!touchDrag) {
-        if (Math.abs(dy) < 8 || busy) return;
-        const dir = dy > 0 ? 1 : -1;
-        if (!canGo(dir)) return;
-        begin(idx + dir, dir); touchDrag = true;
+      // gli innesti: dove la fibra incontra un'etichetta, una diramazione la raggiunge
+      labels.forEach((lb) => {
+        const r = lb.getBoundingClientRect();
+        if (r.bottom < -20 || r.top > H + 20 || !r.width) return;
+        const y = r.top + r.height / 2 - chh / 2, d = y + sy, x0 = fiberX(d);
+        const lit = clamp((head - d) / (SP * 0.35), 0, 1);
+        if (lit <= 0) return;
+        const n = Math.max(0, Math.floor((r.left - cw * 1.2 - x0) / cw));
+        const m = Math.ceil(n * ease3(lit));
+        put(true, 0.9, 'o', x0 - cw / 2, y);
+        for (let i = 1; i <= m; i++) put(i === m && lit < 1, i === m ? 1 : 0.5, i === m && lit < 1 ? '>' : '-', x0 - cw / 2 + i * cw, y);
+      });
+
+      /* le zone: i caratteri lasciano la fibra e volano al loro posto */
+      for (const u of units) {
+        if (!u.cells) continue;
+        const R = u.el.getBoundingClientRect();
+        if (R.bottom < -H * 0.2 || R.top > H * 1.2) continue;
+        // dentro le scene fisse si conta dalla posizione che la zona avrebbe senza fermarsi
+        const base = u.stick ? u.stick.parentElement.getBoundingClientRect().top + sy + (R.top - u.stick.getBoundingClientRect().top) : R.top + sy;
+        // il vero compare dall'alto, man mano che i caratteri si posano
+        const line = head - SP;
+        const shown = u.inline ? smooth(0.82, 1, (head - (base + R.height)) / SP) : clamp((line - base) / R.height, 0, 1);
+        if (shown !== u.shown) {
+          u.shown = shown;
+          if (u.inline) u.el.style.opacity = shown >= 1 ? '' : shown.toFixed(3);
+          else u.el.style.clipPath = shown >= 1 ? '' : shown <= 0 ? 'inset(0 0 100% 0)' : `inset(-40px -80px ${((1 - shown) * R.height).toFixed(1)}px -80px)`;
+        }
+        if ((head - base) / SP < 0 || (head - (base + R.height)) / SP > 1.4) continue;
+        for (const c of u.cells) {
+          const passed = (head - (base + c.y)) / SP;
+          // ognuno parte al suo turno (da sinistra a destra, un po' a caso) e vola per un tratto breve
+          const p = clamp((passed - c.sx * 0.5 - c.j * 0.15) / 0.35, 0, 1);
+          if (p <= 0) continue;
+          const fade = 1 - smooth(1, 1.4, passed);
+          if (fade <= 0) continue;
+          const tx = R.left + c.x, ty = R.top + c.y;
+          let x = tx, y = ty, ch = c.ch, hot = c.v > 0.85, a = (0.3 + 0.7 * c.v) * fade;
+          if (p < 1) {
+            // in volo: parte dalla fibra, accanto al suo posto, e ci arriva ad arco
+            const e = ease3(p), oy = (c.j - 0.5) * 90;
+            const fy = ty + oy, fx = fiberX(fy + sy);
+            x = lerp(fx, tx, e);
+            y = lerp(fy, ty, e) - Math.sin(Math.PI * e) * (18 + 54 * c.j) * (c.j > 0.5 ? 1 : -1);
+            if (p < 0.7) ch = SCR[Math.floor(hash(c.x + tick, c.y) * SCR.length)];
+            hot = p > 0.55; a *= smooth(0, 0.18, p);
+          }
+          put(hot, a, ch, x, y);
+        }
       }
-      if (tr && tr.goal === null) tr.s = clamp((dy * tr.dir) / (innerHeight * 0.55), 0, 1);
-    }, { passive: false });
-    addEventListener('touchend', (e) => {
-      if (tY === null) return;
-      if (touchDrag && tr && tr.goal === null) release(tr.s > 0.22 || tVel * tr.dir > 0.35 ? 1 : 0);
-      else if (!touchDrag && busy && !blocked()) { const dy = tY - e.changedTouches[0].clientY; if (Math.abs(dy) > 40) pending = dy > 0 ? 1 : -1; }
-      tY = null; touchDrag = false;
-    });
-    document.addEventListener('click', (e) => {
-      const a = e.target.closest('a[href^="#"]');
-      if (!a) return;
-      const id = a.getAttribute('href').slice(1);
-      const el = id && id !== 'top' ? document.getElementById(id) : null;
-      const i = el ? pages.findIndex((p) => p.sec === el || p.sec.contains(el)) : 0;
-      if (i < 0) return;
-      e.preventDefault();
-      goTo(i);
-    });
+
+      /* la testa: un punto di luce che scende con lo scroll */
+      if (hv > -40 && hv < H + 40 && head > startDoc()) {
+        const hx = fiberX(head);
+        const g = ctx.createRadialGradient(hx, hv, 0, hx, hv, 46);
+        g.addColorStop(0, 'rgba(61,255,110,.38)'); g.addColorStop(1, 'rgba(61,255,110,0)');
+        ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(hx - 46, hv - 46, 92, 92);
+        put(true, 1, '@', hx - cw / 2, hv - chh / 2);
+        for (let i = 0; i < 5; i++) {
+          const a = t * 3 + i * 1.257, rr = 9 + 7 * Math.sin(t * 5 + i);
+          put(i % 2 === 0, 0.6, i % 2 ? '.' : '*', hx + Math.cos(a) * rr * 1.4 - cw / 2, hv + Math.sin(a) * rr - chh / 2);
+        }
+      }
+      flush();
+    };
 
     build();
-    if (location.hash) { const el = document.getElementById(location.hash.slice(1)); const i = el ? pages.findIndex((p) => p.sec === el || p.sec.contains(el)) : -1; if (i >= 0) show(i); }
+    requestAnimationFrame(frame);
     document.fonts && document.fonts.ready.then(build);
-    let rt; addEventListener('resize', () => { if (relayout) return; clearTimeout(rt); rt = setTimeout(build, 200); });
+    addEventListener('load', build);
+    let rt, lw = innerWidth;
+    addEventListener('resize', () => {
+      clearTimeout(rt);
+      // sul telefono la barra dell'indirizzo cambia l'altezza: basta ridimensionare la tela
+      rt = setTimeout(() => { if (innerWidth !== lw) { lw = innerWidth; build(); } else size(); }, 160);
+    });
   })();
 })();
