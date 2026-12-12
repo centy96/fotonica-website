@@ -901,6 +901,7 @@
 
     const setup = () => {
       const rc = canvas.getBoundingClientRect();
+      if (rc.width < 60 || rc.height < 60) return;               // tela non ancora impaginata: si rimisura dopo
       W = rc.width; H = rc.height; dpr = Math.min(devicePixelRatio || 1, 2);
       canvas.width = W * dpr; canvas.height = H * dpr;
       const desktop = W >= 900;
@@ -949,6 +950,7 @@
       const byY = (m, n) => m.y - n.y || m.x - n.x;
       const A2 = [...landA].sort(byY), B2 = [...B.land].sort(byY);
       const BANDS = 36;
+      if (!A2.length || !B2.length) return;
       const yA0 = A2[0].y, yA1 = A2[A2.length - 1].y;
       parts = [];
       for (let j = 0; j < BANDS; j++) {
@@ -1482,8 +1484,8 @@
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const i = r * cols + c, h1 = hash(c, r);
         // il fronte attraversa lo schermo nel verso del movimento, sfrangiato
-        thrD[i] = (r / rows) * 0.62 + h1 * 0.38;
-        thrU[i] = (1 - r / rows) * 0.62 + h1 * 0.38;
+        thrD[i] = (r / rows) * 0.8 + h1 * 0.2;
+        thrU[i] = (1 - r / rows) * 0.8 + h1 * 0.2;
         jit[i] = hash(c + 3.1, r + 7.7);
         spark[i] = hash(c + 9.3, r + 1.9) < 0.035 ? 1 : 0;
       }
@@ -1567,7 +1569,7 @@
     const put = (hot, a, ch, x, y) => { const l = Math.max(0, Math.min(LV - 1, Math.round(a * (LV - 1)))); buckets[(hot ? LV : 0) + l].push(ch, x, y); };
     const band = (front, dir) => {
       // la riga di scansione che guida il fronte
-      const rr = clamp((front - 0.19) / 0.62, -0.2, 1.2);
+      const rr = clamp((front - 0.1) / 0.8, -0.2, 1.2);
       const y = (dir > 0 ? rr : 1 - rr) * H;
       if (y < -80 || y > H + 80) return;
       const g = ctx.createLinearGradient(0, y - 70, 0, y + 70);
@@ -1578,27 +1580,35 @@
       ctx.globalCompositeOperation = 'source-over';
     };
     // p1: la schermata vecchia si sfalda; p2: la nuova si assesta. Tra le due, caratteri in volo.
-    const paint = (A, B, p1, p2, dir, t) => {
+    // un'onda attraversa lo schermo nel verso del gesto: davanti la schermata vecchia, sul fronte i caratteri
+    // si rimescolano, dietro la nuova si ricompone; chi è appena atterrato scivola ancora al suo posto.
+    const BAND = 0.14;
+    const paint = (A, B, f, dir, t, s = 0, vel = 0) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalAlpha = 1; ctx.fillStyle = '#010402'; ctx.fillRect(0, 0, W, H);
       ctx.font = FONT(); ctx.textBaseline = 'top';
-      const thr = dir > 0 ? thrD : thrU;
-      const f1 = p1 * 1.2, f2 = p2 * 1.2, tick = Math.floor(t * 26), drift = -dir * chh;
-      const landing = B && p2 > 0;
+      const thr = dir > 0 ? thrD : thrU, tick = Math.floor(t * 26);
+      // più veloce il gesto, più lunga la scia dei caratteri in volo
+      const drift = -dir * chh * (1.2 + Math.min(3, Math.abs(vel) * 1.1));
+      // la vecchia sale e si sfalda, la nuova arriva da sotto e si assesta: ogni carattere col suo passo
+      const oA = -dir * s * H * 0.16, oB = dir * (1 - s) * H * 0.16;
       for (let r = 0; r < rows; r++) {
         const y0 = r * chh;
         for (let c = 0, i = r * cols; c < cols; c++, i++) {
-          const th = thr[i], x = c * cw;
+          const th = thr[i], x = c * cw, k = 0.8 + 0.4 * jit[i];
           const a = A.ch[i] !== ' ', b = B ? B.ch[i] !== ' ' : false;
-          if (landing && th < f2 - 0.1) { if (b) put(B.val[i] > 0.82, 0.25 + 0.75 * B.val[i], B.ch[i], x, y0); continue; }
-          if (!landing && th >= f1) { if (a) put(A.val[i] > 0.82, 0.25 + 0.75 * A.val[i], A.ch[i], x, y0); continue; }
-          // in volo: caratteri che si rimescolano e scivolano nel verso del movimento
-          if (!a && !b && !spark[i]) continue;
+          if (th >= f) { if (a) put(A.val[i] > 0.82, 0.25 + 0.75 * A.val[i], A.ch[i], x, y0 + oA * k); continue; }
           const g = SCR[Math.floor(hash(c + tick, r) * SCR.length)];
-          const front = landing ? th >= f2 - 0.1 && th < f2 : th >= f1 - 0.1;
-          if (front) { put(true, 0.95, g, x, y0 + drift * 0.25 * jit[i]); continue; }
-          const s = landing ? clamp((th - f2) / 0.5, 0, 1) : clamp((f1 - th) / 0.5, 0, 1);
-          put(jit[i] > 0.86, 0.35 + 0.3 * jit[i], g, x, y0 + drift * (0.3 + 0.9 * s) * jit[i]);
+          if (th >= f - BAND || !B) {
+            // il fronte: caratteri accesi che si rimescolano
+            if (!a && !b && !spark[i]) continue;
+            put(true, 0.95, g, x, y0 + (B ? oB : oA) * k + drift * 0.6 * jit[i]);
+            continue;
+          }
+          if (!b) continue;
+          // dietro il fronte: la schermata nuova; gli ultimi arrivati scivolano ancora
+          const settle = clamp(1 - (f - BAND - th) / 0.16, 0, 1);
+          put(B.val[i] > 0.82 || settle > 0.7, 0.25 + 0.75 * B.val[i], settle > 0.6 && jit[i] > 0.75 ? g : B.ch[i], x, y0 + oB * k + drift * settle * jit[i]);
         }
       }
       for (let k = 0; k < buckets.length; k++) {
@@ -1608,47 +1618,64 @@
         for (let j = 0; j < q.length; j += 3) ctx.fillText(q[j], q[j + 1], q[j + 2]);
         q.length = 0;
       }
-      band(landing ? f2 - 0.05 : f1 - 0.05, dir);
+      band(f - BAND / 2, dir);
     };
 
-    const OUT = 260, IN = 520, FADE = 280, COVER = 120;
-    const morph = (i, dir) => new Promise((done) => {
+    /* ---- la transizione segue il gesto: s va da 0 (schermata di partenza) a 1 (schermata nuova) ----
+       la rotella o il dito la trascinano; quando si lascia, finisce da sola o torna indietro. */
+    const FADE = 260;
+    let tr = null, pending = 0;
+    const begin = (i, dir) => {
       size();
       const A = capture();
-      let B = null, swapped = false, sinceSwap = 0, tIn = 0, tFade = 0;
-      const t0 = performance.now();
-      cv.style.opacity = 0; cv.style.display = 'block';
-      const step = (now) => {
-        const e = now - t0;
-        if (!swapped && e >= COVER) { swapped = true; show(i); }
-        else if (swapped && !B && ++sinceSwap >= 2) B = capture();   // le tele nuove hanno già disegnato
-        if (B && !tIn && e >= OUT) tIn = now;
-        const p1 = clamp(e / OUT, 0, 1), p2 = tIn ? clamp((now - tIn) / IN, 0, 1) : 0;
-        if (p2 >= 1 && !tFade) { tFade = now; enter(cur.sec, dir); if (cur.sec.__t0 === Infinity) cur.sec.__t0 = now; }
-        const fade = tFade ? clamp((now - tFade) / FADE, 0, 1) : 0;
-        cv.style.opacity = tFade ? 1 - fade * fade : clamp(e / COVER, 0, 1);
-        paint(A, B, p1, p2, dir, now / 1000);
-        if (fade < 1) requestAnimationFrame(step);
-        else { cv.style.display = 'none'; done(); }
-      };
-      requestAnimationFrame(step);
-    });
-
-    // durante l'effetto i comandi non si perdono: il passo successivo parte appena finisce
-    let pending = 0;
-    const goTo = async (i) => {
-      i = clamp(i, 0, pages.length - 1);
-      if (i === idx) return;
-      if (busy) { pending = i > idx ? 1 : -1; return; }
       busy = true;
-      await morph(i, i > idx ? 1 : -1);
-      busy = false; stepAt = performance.now();
+      const now = performance.now();
+      tr = { i, dir, A, B: null, s: 0, ps: 0, goal: null, vel: 0, from: idx, prevSec: cur.sec, saved: cur.sec.__t0, swapped: false, wait: 0, fadeAt: 0, cancel: false, last: now };
+      cv.style.opacity = 0; cv.style.display = 'block';
+      paint(A, null, 0, dir, now / 1000, 0, 0);
+      requestAnimationFrame(loop);
+    };
+    const release = (goal) => { if (tr && !tr.fadeAt) tr.goal = goal; };
+    const finish = () => {
+      cv.style.display = 'none'; tr = null; busy = false;
       if (pending) { const d = pending; pending = 0; go(d); }
     };
+    const loop = (now) => {
+      const T = tr; if (!T) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - T.last) / 1000)); T.last = now;
+      // lasciato andare: corre verso la meta, svelto all'inizio e morbido in fondo
+      if (T.goal !== null && !T.fadeAt) {
+        const goal = T.goal === 1 && !T.B ? Math.min(1, Math.max(T.s, 0.12)) : T.goal;
+        const d = goal - T.s;
+        T.s = Math.abs(d) < 0.003 ? goal : T.s + d * (1 - Math.exp(-dt * 6.5)) + Math.sign(d) * Math.min(Math.abs(d), dt * 0.55);
+      }
+      T.vel = T.vel * 0.7 + ((T.s - T.ps) / dt) * 0.3; T.ps = T.s;
+      // la schermata vera passa sotto ai caratteri appena questi la coprono del tutto
+      if (!T.swapped && T.s >= 0.06) { T.swapped = true; show(T.i); T.wait = 0; }
+      else if (T.swapped && !T.B && ++T.wait >= 2) T.B = capture();   // le tele nuove hanno già disegnato
+      if (!T.fadeAt && T.goal === 1 && T.s >= 1 && T.B) { T.fadeAt = now; enter(cur.sec, T.dir); if (cur.sec.__t0 === Infinity) cur.sec.__t0 = now; }
+      if (!T.fadeAt && T.goal === 0 && T.s <= 0) {
+        if (T.swapped) { show(T.from); T.prevSec.__t0 = T.saved; }   // ripensamento: si torna dov'eri, senza ripartire da capo
+        T.fadeAt = now; T.cancel = true;
+      }
+      const fade = T.fadeAt ? clamp((now - T.fadeAt) / FADE, 0, 1) : 0;
+      cv.style.opacity = T.fadeAt ? 1 - fade * fade : T.swapped ? 1 : clamp(T.s / 0.06, 0, 1);
+      paint(T.A, T.cancel ? null : T.B, T.cancel ? 0 : T.s * (1 + BAND + 0.18), T.dir, now / 1000, T.s, T.vel);
+      if (fade >= 1) { finish(); return; }
+      requestAnimationFrame(loop);
+    };
+
+    const goTo = (i) => {
+      i = clamp(i, 0, pages.length - 1);
+      if (i === idx && !busy) return;
+      if (busy) { pending = i > idx ? 1 : -1; return; }
+      begin(i, i > idx ? 1 : -1); release(1);
+    };
     const go = (d) => { if (busy) { pending = d; return; } goTo(idx + d); };
+    const canGo = (dir) => idx + dir >= 0 && idx + dir < pages.length;
 
     /* ---- comandi: rotella, tasti, tocco, link interni ---- */
-    let lastWheel = 0, stepAt = 0, gestureUsed = false, lastAbs = 0;
+    let lastWheel = 0, gestureUsed = false, lastAbs = 0, wheelDrag = false, wheelT = 0;
     const blocked = () => body.classList.contains('is-booting') || $('#navLinks').classList.contains('is-open');
     const typing = (t) => t && t.closest && t.closest('input, textarea, select, [contenteditable]');
     addEventListener('wheel', (e) => {
@@ -1656,14 +1683,30 @@
       const ta = e.target.closest && e.target.closest('textarea');
       if (ta && ta.scrollHeight > ta.clientHeight) return;
       e.preventDefault();
-      const now = performance.now(), gap = now - lastWheel, abs = Math.abs(e.deltaY);
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+      const now = performance.now(), gap = now - lastWheel, abs = Math.abs(dy);
       lastWheel = now;
       // gesto nuovo: dopo una pausa, oppure una spinta che riparte mentre l'inerzia si spegneva
       if (gap > 160 || (abs > 30 && abs > lastAbs * 2.2 && lastAbs < 14)) gestureUsed = false;
       lastAbs = abs;
-      if (abs < 4 || gestureUsed) return;
-      gestureUsed = true;
-      go(e.deltaY > 0 ? 1 : -1);
+      if (abs < 1) return;
+      const dir = dy > 0 ? 1 : -1;
+      if (wheelDrag && tr && tr.goal === null) {
+        // il gesto in corso trascina i caratteri
+        tr.s = clamp(tr.s + (dy * tr.dir) / (innerHeight * 0.85), 0, 1);
+        if (tr.s >= 1) { release(1); wheelDrag = false; }
+      } else if (!gestureUsed) {
+        gestureUsed = true;
+        if (busy) { pending = dir; }
+        else if (canGo(dir)) {
+          begin(idx + dir, dir);
+          // la rotella a scatti fa un passo intero; il trackpad trascina
+          if (abs >= 60) release(1);
+          else { wheelDrag = true; tr.s = clamp(abs / (innerHeight * 0.85), 0, 1); }
+        }
+      }
+      clearTimeout(wheelT);
+      wheelT = setTimeout(() => { if (wheelDrag && tr && tr.goal === null) release(tr.s > 0.12 ? 1 : 0); wheelDrag = false; }, 130);
     }, { passive: false });
     addEventListener('keydown', (e) => {
       if (blocked() || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1673,13 +1716,30 @@
       else if (k === 'Home') { e.preventDefault(); goTo(0); }
       else if (k === 'End') { e.preventDefault(); goTo(pages.length - 1); }
     });
-    let ty = null;
-    addEventListener('touchstart', (e) => { ty = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
-    addEventListener('touchmove', (e) => { if (!blocked() && !typing(e.target) && ty !== null) e.preventDefault(); }, { passive: false });
+    // col dito: i caratteri seguono il pollice; lasciando, decide la distanza o lo slancio
+    let tY = null, tLastY = 0, tLastT = 0, tVel = 0, touchDrag = false;
+    addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) { tY = null; return; }
+      tY = tLastY = e.touches[0].clientY; tLastT = performance.now(); tVel = 0; touchDrag = false;
+    }, { passive: true });
+    addEventListener('touchmove', (e) => {
+      if (blocked() || typing(e.target) || tY === null) return;
+      e.preventDefault();
+      const y = e.touches[0].clientY, now = performance.now(), dy = tY - y;
+      tVel = tVel * 0.5 + ((tLastY - y) / Math.max(1, now - tLastT)) * 0.5; tLastY = y; tLastT = now;
+      if (!touchDrag) {
+        if (Math.abs(dy) < 8 || busy) return;
+        const dir = dy > 0 ? 1 : -1;
+        if (!canGo(dir)) return;
+        begin(idx + dir, dir); touchDrag = true;
+      }
+      if (tr && tr.goal === null) tr.s = clamp((dy * tr.dir) / (innerHeight * 0.55), 0, 1);
+    }, { passive: false });
     addEventListener('touchend', (e) => {
-      if (ty === null || blocked()) return;
-      const dy = ty - e.changedTouches[0].clientY; ty = null;
-      if (Math.abs(dy) > 40) go(dy > 0 ? 1 : -1);
+      if (tY === null) return;
+      if (touchDrag && tr && tr.goal === null) release(tr.s > 0.22 || tVel * tr.dir > 0.35 ? 1 : 0);
+      else if (!touchDrag && busy && !blocked()) { const dy = tY - e.changedTouches[0].clientY; if (Math.abs(dy) > 40) pending = dy > 0 ? 1 : -1; }
+      tY = null; touchDrag = false;
     });
     document.addEventListener('click', (e) => {
       const a = e.target.closest('a[href^="#"]');
@@ -1689,7 +1749,7 @@
       const i = el ? pages.findIndex((p) => p.sec === el || p.sec.contains(el)) : 0;
       if (i < 0) return;
       e.preventDefault();
-      if (!busy) goTo(i);
+      goTo(i);
     });
 
     build();
