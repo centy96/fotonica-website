@@ -1320,7 +1320,10 @@
       });
       const i = keep ? pages.findIndex((p) => p.sec === keep) : 0;
       show(Math.max(0, i));
+      // le tele (particelle, radar, mappa, ritratto) si erano misurate prima dell'impaginazione: si rimisurano
+      relayout = true; dispatchEvent(new Event('resize')); relayout = false;
     };
+    let relayout = false;
     const pagerText = () => { if (pager) pager.textContent = `${String(idx + 1).padStart(2, '0')}/${String(pages.length).padStart(2, '0')}`; };
     const show = (i) => {
       const prev = cur && cur.sec;
@@ -1580,6 +1583,6 @@
     build();
     if (location.hash) { const el = document.getElementById(location.hash.slice(1)); const i = el ? pages.findIndex((p) => p.sec === el || p.sec.contains(el)) : -1; if (i >= 0) show(i); }
     document.fonts && document.fonts.ready.then(build);
-    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(build, 200); });
+    let rt; addEventListener('resize', () => { if (relayout) return; clearTimeout(rt); rt = setTimeout(build, 200); });
   })();
 })();
