@@ -366,126 +366,142 @@
     whenVisible($('#servizi'), (v) => { if (v && !on) { on = true; loop(); } else if (!v) on = false; });
   }
 
-  /* ---------- metodo: la mappa del percorso, in caratteri ----------
-     un terreno a curve di livello, quattro tappe; a ogni ingresso il fotone traccia la strada. */
+  /* ---------- metodo: un circuito stampato, in caratteri ----------
+     alimentazione → quattro chip collegati da piste e componenti; a ogni ingresso la corrente li accende uno dopo l'altro. */
   (() => {
     const sec = $('#metodo'), box = $('#route'), canvas = $('#routeMap');
     if (!sec || !box || !canvas) return;
     const ctx = canvas.getContext('2d');
     const items = $$('#routeSteps li');
-    const DUR = 3800;                                    // ms per tracciare tutta la strada
+    const DUR = 3800;                                    // ms perché la corrente attraversi tutto il circuito
     const hsh = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
-    const vnoise = (x, y) => {
-      const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-      const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-      const a = hsh(xi, yi), b = hsh(xi + 1, yi), c = hsh(xi, yi + 1), d = hsh(xi + 1, yi + 1);
-      return lerp(lerp(a, b, u), lerp(c, d, u), v);
-    };
-    const field = (x, y) => vnoise(x, y) * 0.65 + vnoise(x * 2.1 + 7, y * 2.1 + 3) * 0.35;
 
-    let W = 0, H = 0, dpr = 1, fs = 12, cw = 7, ch = 14, cols = 0, rows = 0;
-    let terrain = null, path = [], marks = [], running = false, last = '';
+    let W = 0, H = 0, dpr = 1, fs = 12, cw = 7, ch = 14, cols = 0, rows = 0, tall = false;
+    let board = null, path = [], chips = [], power = null, running = false, last = '';
     const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
+    const BOLD = () => `700 ${fs}px "Geist Mono", ui-monospace, monospace`;
 
-    // le tappe: in orizzontale su schermi larghi, a zig-zag in verticale sui telefoni
-    const layout = () => {
-      const tall = H > W * 1.05;
-      return tall
-        ? [[0.12, 0.09, 's-r'], [0.12, 0.35, 's-r'], [0.12, 0.61, 's-r'], [0.12, 0.86, 's-r']]
-        : [[0.09, 0.42, 'v-a a-l'], [0.37, 0.6, 'v-b a-c'], [0.63, 0.42, 'v-a a-c'], [0.91, 0.6, 'v-b a-r']];
-    };
+    // dove stanno i chip: in fila su schermi larghi, in colonna sui telefoni
+    const layout = () => tall
+      ? [[0.13, 0.13, 's-r'], [0.13, 0.38, 's-r'], [0.13, 0.63, 's-r'], [0.13, 0.88, 's-r']]
+      : [[0.1, 0.42, 'v-a a-l'], [0.37, 0.6, 'v-b a-c'], [0.63, 0.42, 'v-a a-c'], [0.9, 0.6, 'v-b a-r']];
+
+    // componenti sulle piste, in orizzontale e in verticale
+    const PARTS = [
+      { h: '/\\/\\/', v: ['>', '<', '>', '<'] },        // resistenza
+      { h: '-||-', v: ['=', ' ', '='] },                // condensatore
+      { h: '->|-', v: ['V', '-'] },                     // diodo
+    ];
 
     const setup = () => {
       W = box.clientWidth; H = box.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2);
       if (!W || !H) return;
+      tall = H > W * 1.05;
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       fs = W < 600 ? 10 : 12;
       ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; ch = Math.round(fs * 1.25);
-      cols = Math.ceil(W / cw); rows = Math.ceil(H / ch);
+      cols = Math.floor(W / cw); rows = Math.floor(H / ch);
+      const busy = new Uint8Array(cols * rows);
+      const mark = (c, r, pad = 1) => { for (let dr = -pad; dr <= pad; dr++) for (let dc = -pad; dc <= pad; dc++) { const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) busy[rr * cols + cc] = 1; } };
 
-      // la strada: passa per le tappe e serpeggia tra l'una e l'altra
-      const pts = layout().map(([x, y]) => [x * W, y * H]);
-      const ctrl = [pts[0]];
-      for (let k = 0; k < pts.length - 1; k++) {
-        const [ax, ay] = pts[k], [bx, by] = pts[k + 1];
-        const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, o = (k % 2 ? 1 : -1) * (H > W * 1.05 ? W * 0.07 : H * 0.07);
-        ctrl.push([ax + dx * 0.5 - (dy / l) * o, ay + dy * 0.5 + (dx / l) * o], pts[k + 1]);
-      }
-      const cr = (p0, p1, p2, p3, t) => {
-        const t2 = t * t, t3 = t2 * t;
-        return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+      // i chip, in celle
+      const half = tall ? 3 : 4;
+      chips = layout().map(([x, y]) => ({ c: clamp(Math.round((x * W) / cw), half + 2, cols - half - 3), r: clamp(Math.round((y * H) / ch), 3, rows - 4), f: 0 }));
+      chips.forEach((k) => { for (let dr = -1; dr <= 1; dr++) for (let dc = -half; dc <= half; dc++) mark(k.c + dc, k.r + dr, 1); });
+
+      // la pista principale: un carattere per cella, in ordine di corrente
+      path = [];
+      const at = (c, r, chr) => { path.push({ c, r, chr }); mark(c, r, 1); };
+      const run = (c0, r0, c1, r1) => {          // tratto dritto, estremo iniziale escluso
+        const dc = Math.sign(c1 - c0), dr = Math.sign(r1 - r0);
+        for (let c = c0 + dc, r = r0 + dr; ; c += dc, r += dr) { at(c, r, dc ? '=' : '|'); if (c === c1 && r === r1) break; }
       };
-      const dense = [];
-      for (let k = 0; k < ctrl.length - 1; k++) {
-        const p0 = ctrl[Math.max(0, k - 1)], p1 = ctrl[k], p2 = ctrl[k + 1], p3 = ctrl[Math.min(ctrl.length - 1, k + 2)];
-        for (let t = 0; t < 1; t += 0.01) dense.push([cr(p0[0], p1[0], p2[0], p3[0], t), cr(p0[1], p1[1], p2[1], p3[1], t)]);
-      }
-      dense.push(ctrl[ctrl.length - 1]);
-      // in celle: un carattere per cella, orientato come la strada
-      path = []; let lastCell = -1, len = 0;
-      for (let k = 0; k < dense.length; k++) {
-        const [x, y] = dense[k];
-        if (k) len += Math.hypot(x - dense[k - 1][0], y - dense[k - 1][1]);
-        const c = Math.floor(x / cw), r = Math.floor(y / ch), id = r * cols + c;
-        if (id === lastCell) continue;
-        lastCell = id;
-        path.push({ c, r, len, chr: '' });
-      }
-      for (let k = 0; k < path.length; k++) {
-        const a = path[Math.max(0, k - 1)], b = path[Math.min(path.length - 1, k + 1)];
-        const dx = (b.c - a.c) * cw, dy = (b.r - a.r) * ch, ang = ((Math.atan2(dy, dx) % Math.PI) + Math.PI) % Math.PI;
-        path[k].chr = ang < Math.PI / 8 || ang > (7 * Math.PI) / 8 ? '=' : ang < (3 * Math.PI) / 8 ? '\\' : ang < (5 * Math.PI) / 8 ? '|' : '/';
-        path[k].f = path[k].len / len;
-      }
-      // dove cade ogni tappa lungo la strada
-      marks = pts.map(([x, y]) => {
-        let best = 0, bd = 1e9;
-        path.forEach((p, k) => { const d = Math.hypot(p.c * cw + cw / 2 - x, p.r * ch + ch / 2 - y); if (d < bd) { bd = d; best = k; } });
-        return { x, y, f: path[best] ? path[best].f : 0 };
-      });
-      const road = new Uint8Array(cols * rows);
-      path.forEach((p) => { for (let dr = -1; dr <= 1; dr++) for (let dc = -2; dc <= 2; dc++) { const r = p.r + dr, c = p.c + dc; if (r >= 0 && r < rows && c >= 0 && c < cols) road[r * cols + c] = 1; } });
-      marks.forEach((m) => { const c0 = Math.floor(m.x / cw), r0 = Math.floor(m.y / ch); for (let dr = -2; dr <= 2; dr++) for (let dc = -4; dc <= 4; dc++) { const r = r0 + dr, c = c0 + dc; if (r >= 0 && r < rows && c >= 0 && c < cols) road[r * cols + c] = 1; } });
-      // terreno: curve di livello disegnate con il carattere della loro pendenza
-      terrain = document.createElement('canvas');
-      terrain.width = canvas.width; terrain.height = canvas.height;
-      const g = terrain.getContext('2d');
-      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = FONT(); g.textBaseline = 'top'; g.fillStyle = '#3dff6e';
-      const K = 6, sc = 0.028 * (W < 600 ? 1.6 : 1);
-      const lv = new Int16Array(cols * rows), hv = new Float32Array(cols * rows);
-      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-        const h = field(c * sc, r * sc * (ch / cw)); hv[r * cols + c] = h; lv[r * cols + c] = Math.floor(h * K);
-      }
-      for (let r = 1; r < rows - 1; r++) for (let c = 1; c < cols - 1; c++) {
-        const i = r * cols + c, l = lv[i], h = hv[i];
-        if (road[i]) continue;                                   // la strada corre su un corridoio pulito
-        const edge = lv[i + 1] !== l || lv[i - 1] !== l || lv[i + cols] !== l || lv[i - cols] !== l;
-        if (edge) {
-          const gx = hv[i + 1] - hv[i - 1], gy = hv[i + cols] - hv[i - cols];
-          const ang = Math.atan2(gy, gx) + Math.PI / 2;          // la curva corre perpendicolare alla pendenza
-          const a = ((ang % Math.PI) + Math.PI) % Math.PI;
-          const chr = a < Math.PI / 8 || a > (7 * Math.PI) / 8 ? '-' : a < (3 * Math.PI) / 8 ? '\\' : a < (5 * Math.PI) / 8 ? '|' : '/';
-          g.globalAlpha = 0.09 + (l / K) * 0.14;
-          g.fillText(h > 0.72 ? '^' : chr, c * cw, r * ch);
-        } else if (h < 0.3 && (c + r * 3) % 4 === 0) {
-          g.globalAlpha = 0.07; g.fillText('~', c * cw, r * ch);       // acqua nelle valli
-        } else if (c % 6 === 0 && r % 3 === 0) {
-          g.globalAlpha = 0.06; g.fillText('.', c * cw, r * ch);      // reticolo della carta
+      const corner = () => { if (path.length) path[path.length - 1].chr = '+'; };
+      const part = (from, to, p, vert) => {        // monta un componente a metà di un tratto della pista
+        const g = vert ? p.v : p.h.split(''), mid = Math.floor((from + to) / 2) - Math.floor(g.length / 2);
+        if (to - from < g.length + 2) return false;
+        g.forEach((chr, j) => { const s = path[mid + j]; if (s) { s.chr = chr; s.part = true; } });
+        return true;
+      };
+      if (!tall) {
+        const k0 = chips[0];
+        power = { c: 1, r: k0.r, txt: '[+5V]' };
+        mark(1, k0.r, 1); for (let c = 1; c < 7; c++) mark(c, k0.r, 1);
+        let cc = 6; at(cc, k0.r, '=');
+        run(cc, k0.r, k0.c - half - 1, k0.r);
+        for (let k = 0; k < chips.length; k++) {
+          const a = chips[k];
+          a.f = path.length;                                  // qui la corrente entra nel chip
+          if (k === chips.length - 1) break;
+          const b = chips[k + 1], sx = a.c + half + 1, ex = b.c - half - 1, mx = Math.round((sx + ex) / 2);
+          at(sx, a.r, '=');
+          const s0 = path.length; run(sx, a.r, mx, a.r); const s1 = path.length; corner();
+          run(mx, a.r, mx, b.r); corner();
+          const s2 = path.length; run(mx, b.r, ex, b.r); const s3 = path.length;
+          if (!part(s0, s1 - 1, PARTS[k], false)) part(s2, s3 - 1, PARTS[k], false);
+        }
+      } else {
+        const k0 = chips[0];
+        power = { c: k0.c - 2, r: 0, txt: '[+5V]' };
+        for (let c = k0.c - 2; c < k0.c + 3; c++) mark(c, 0, 1);
+        at(k0.c, 1, '|'); run(k0.c, 1, k0.c, k0.r - 2);
+        for (let k = 0; k < chips.length; k++) {
+          const a = chips[k];
+          a.f = path.length;
+          if (k === chips.length - 1) break;
+          const b = chips[k + 1];
+          at(a.c, a.r + 2, '|');
+          const s0 = path.length; run(a.c, a.r + 2, b.c, b.r - 2); const s1 = path.length;
+          part(s0, s1 - 1, PARTS[k], true);
         }
       }
-      // rosa dei venti e scala, come su una carta vera
-      if (H <= W * 1.05) {                                       // sui telefoni la carta resta pulita
-        g.globalAlpha = 0.45;
-        const rx = W - cw * 9, ry = ch * 1.2;
-        ['    n', '    |', '  --+--', '    |', '    s'].forEach((t, k) => g.fillText(t, rx - cw * 2, ry + k * ch));
-        g.globalAlpha = 0.4;
-        g.fillText('|----|----|----|', cw * 2, H - ch * 2.2);
-        g.fillText('0    1    2    3 mesi', cw * 2, H - ch * 1.2);
-      }
+      const n = Math.max(1, path.length);
+      path.forEach((s, i) => (s.f = i / n));
+      chips.forEach((k) => (k.f = k.f / n));
 
-      layout().forEach(([x, y, cls], k) => {
-        const li = items[k]; if (!li) return;
-        ['s-r', 's-l', 'v-a', 'v-b', 'a-l', 'a-c', 'a-r'].forEach((x) => li.classList.toggle(x, cls.split(' ').includes(x))); li.style.setProperty('--x', (x * 100).toFixed(2) + '%'); li.style.setProperty('--y', (y * 100).toFixed(2) + '%');
+      // la scheda: reticolo di fori, piste secondarie e piedini dei chip, fermi e tenui
+      board = document.createElement('canvas');
+      board.width = canvas.width; board.height = canvas.height;
+      const g = board.getContext('2d');
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = FONT(); g.textBaseline = 'top'; g.fillStyle = '#3dff6e';
+      for (let r = 1; r < rows; r += 2) for (let c = 2; c < cols; c += 4) if (!busy[r * cols + c]) { g.globalAlpha = 0.07; g.fillText('.', c * cw, r * ch); }
+      // piedini sopra e sotto i chip (di lato sui telefoni non c'è posto: c'è il testo)
+      g.globalAlpha = 0.32;
+      chips.forEach((k) => {
+        if (tall) { g.fillText('-', (k.c - half - 1) * cw, k.r * ch); return; }
+        for (let dc = -half + 2; dc <= half - 2; dc += 2) { if (dc === 0) continue; g.fillText('|', (k.c + dc) * cw, (k.r - 2) * ch); g.fillText('|', (k.c + dc) * cw, (k.r + 2) * ch); }
+      });
+      // piste secondarie: a L, con un foro passante a ogni capo
+      const free = (c, r) => c > 0 && r > 0 && c < cols - 1 && r < rows - 1 && !busy[r * cols + c];
+      const tries = Math.round((cols * rows) / 18);
+      for (let i = 0; i < tries; i++) {
+        const c0 = Math.floor(hsh(i, 1.7) * cols), r0 = Math.floor(hsh(i, 5.3) * rows);
+        const lh = 3 + Math.floor(hsh(i, 9.1) * (tall ? 7 : 14)), lv = 1 + Math.floor(hsh(i, 2.2) * 5);
+        const dx = hsh(i, 3.3) < 0.5 ? -1 : 1, dy = hsh(i, 7.7) < 0.5 ? -1 : 1;
+        const cells = [[c0, r0, 'o']];
+        for (let j = 1; j <= lh; j++) cells.push([c0 + dx * j, r0, '-']);
+        cells[cells.length - 1][2] = '+';
+        for (let j = 1; j <= lv; j++) cells.push([c0 + dx * lh, r0 + dy * j, '|']);
+        cells[cells.length - 1][2] = 'o';
+        if (!cells.every(([c, r]) => free(c, r))) continue;
+        g.globalAlpha = 0.13 + hsh(i, 4.4) * 0.1;
+        cells.forEach(([c, r, chr]) => { g.fillText(chr, c * cw, r * ch); });
+        cells.forEach(([c, r]) => (busy[r * cols + c] = 1));
+        // un piccolo integrato ogni tanto, appoggiato alla pista
+        if (!tall && hsh(i, 6.6) < 0.12) {
+          const bc = c0 + dx * Math.floor(lh / 2) - 2, br = r0 - dy * 2;
+          if ([0, 1, 2, 3, 4, 5].every((j) => free(bc + j, br) && free(bc + j, br - dy))) {
+            g.globalAlpha = 0.16; g.fillText('[####]', bc * cw, br * ch);
+            for (let j = 0; j < 6; j++) busy[br * cols + bc + j] = 1;
+          }
+        }
+      }
+      // posizioni dei testi
+      layout().forEach(([, , cls], k) => {
+        const li = items[k], m = chips[k]; if (!li || !m) return;
+        ['s-r', 's-l', 'v-a', 'v-b', 'a-l', 'a-c', 'a-r'].forEach((x) => li.classList.toggle(x, cls.split(' ').includes(x)));
+        li.style.setProperty('--x', (((m.c + 0.5) * cw) / W * 100).toFixed(2) + '%');
+        li.style.setProperty('--y', (((m.r + 0.5) * ch) / H * 100).toFixed(2) + '%');
       });
       last = '';
     };
@@ -494,64 +510,70 @@
       if (reduce || !document.documentElement.classList.contains('is-paged')) return 1;
       return sec.classList.contains('is-cur') && sec.__t0 != null ? clamp((now - sec.__t0) / DUR, 0, 1) : 0;
     };
+    const glow = (x, y, r, a) => {
+      const gl = ctx.createRadialGradient(x, y, 0, x, y, r);
+      gl.addColorStop(0, `rgba(61,255,110,${a})`); gl.addColorStop(1, 'rgba(61,255,110,0)');
+      ctx.globalAlpha = 1; ctx.fillStyle = gl; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    };
 
     const draw = (now) => {
       now = now || performance.now();
-      if (!terrain || !W) { if (running) requestAnimationFrame(draw); return; }
-      const p = progress(now), q = p < 1 ? 1 - Math.pow(1 - p, 1.6) : 1;   // parte svelto, rallenta all'arrivo
+      if (!board || !W) { if (running) requestAnimationFrame(draw); return; }
+      const p = progress(now), q = p < 1 ? 1 - Math.pow(1 - p, 1.5) : 1;
       const t = now / 1000, done = q >= 1;
-      const key = `${q.toFixed(4)}|${done ? Math.floor(t * 12) : ''}|${W}x${H}`;
+      const key = `${q.toFixed(4)}|${done ? Math.floor(t * 16) : ''}|${W}x${H}`;
       if (key !== last) {
         last = key;
         ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.globalAlpha = 1; ctx.drawImage(terrain, 0, 0);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.font = FONT(); ctx.textBaseline = 'top';
+        ctx.globalAlpha = 1; ctx.drawImage(board, 0, 0);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.textBaseline = 'top';
+        const half = tall ? 3 : 4;
 
-        // la strada ancora da fare: appena accennata
-        ctx.fillStyle = '#3dff6e'; ctx.globalAlpha = 0.22;
-        for (const s of path) if (s.f > q && (s.c + s.r) % 2 === 0) ctx.fillText(':', s.c * cw, s.r * ch);
-        // la strada fatta: piena, più calda vicino al fotone
+        // alimentazione
+        if (power) { ctx.font = BOLD(); ctx.fillStyle = q > 0 ? '#c8ffd6' : '#3dff6e'; ctx.globalAlpha = q > 0 ? 1 : 0.4; ctx.fillText(power.txt, power.c * cw, power.r * ch); }
+
+        // la pista: spenta, poi accesa dalla corrente; a circuito chiuso scorrono gli impulsi
+        ctx.font = BOLD();
         let head = null;
-        for (const s of path) {
-          if (s.f > q) break;
-          const near = clamp(1 - (q - s.f) * 9, 0, 1);
-          ctx.globalAlpha = 0.85 + near * 0.15; ctx.fillStyle = near > 0.5 ? '#ffffff' : '#3dff6e';
-          ctx.fillText(s.chr, s.c * cw, s.r * ch); ctx.fillText(s.chr, s.c * cw + 0.8, s.r * ch);   // tratto doppio: più spesso
+        path.forEach((s, i) => {
+          const lit = s.f <= q;
+          if (!lit) { ctx.globalAlpha = s.part ? 0.35 : 0.2; ctx.fillStyle = '#3dff6e'; ctx.fillText(s.chr, s.c * cw, s.r * ch); return; }
+          let a = 0.85, col = s.part ? '#c8ffd6' : '#3dff6e';
+          if (!done) { const near = clamp(1 - (q - s.f) * 10, 0, 1); a = 0.8 + near * 0.2; if (near > 0.6) col = '#ffffff'; }
+          else if (((i - t * 22) % 16 + 16) % 16 < 2.5) { col = '#ffffff'; a = 1; }      // impulsi di corrente
+          ctx.globalAlpha = a; ctx.fillStyle = col; ctx.fillText(s.chr, s.c * cw, s.r * ch);
           head = s;
-        }
-        // il fotone in testa alla strada
+        });
         if (head && !done) {
           const x = head.c * cw + cw / 2, y = head.r * ch + ch / 2;
-          const gl = ctx.createRadialGradient(x, y, 0, x, y, 34);
-          gl.addColorStop(0, 'rgba(61,255,110,.45)'); gl.addColorStop(1, 'rgba(61,255,110,0)');
-          ctx.globalAlpha = 1; ctx.fillStyle = gl; ctx.fillRect(x - 34, y - 34, 68, 68);
-          ctx.fillStyle = '#ffffff'; ctx.fillText('@', head.c * cw, head.r * ch);
+          glow(x, y, 30, 0.5);
+          ctx.globalAlpha = 1; ctx.fillStyle = '#ffffff'; ctx.fillText('@', head.c * cw, head.r * ch);
         }
-        // le tappe: vuote finché il fotone non le raggiunge, poi accese
-        marks.forEach((m, k) => {
-          const on = q >= m.f - 0.002;
-          const label = on ? `(${k + 1})` : `( )`;
-          const w = ctx.measureText(label).width;
-          if (on) {
-            const pulse = done && k === marks.length - 1 ? 0.5 + 0.5 * Math.sin(t * 3) : 0.6;
-            const gl = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, 26 + pulse * 10);
-            gl.addColorStop(0, `rgba(61,255,110,${0.35 + pulse * 0.2})`); gl.addColorStop(1, 'rgba(61,255,110,0)');
-            ctx.globalAlpha = 1; ctx.fillStyle = gl; ctx.fillRect(m.x - 40, m.y - 40, 80, 80);
-          }
-          ctx.fillStyle = '#010402'; ctx.globalAlpha = 0.85; ctx.fillRect(m.x - w / 2 - 3, m.y - ch / 2 - 2, w + 6, ch + 4);
-          ctx.fillStyle = on ? '#c8ffd6' : '#3dff6e'; ctx.globalAlpha = on ? 1 : 0.4;
-          ctx.fillText(label, m.x - w / 2, m.y - ch / 2 + 1);
-          items[k] && items[k].classList.toggle('is-on', on);
+
+        // i chip: contorno, piedino d'ingresso, numero; si accendono quando arriva la corrente
+        chips.forEach((k, idx) => {
+          const on = q >= k.f - 0.001, x0 = (k.c - half) * cw, y0 = (k.r - 1) * ch, w = (half * 2 + 1) * cw;
+          if (on) glow(k.c * cw + cw / 2, k.r * ch + ch / 2, w * 0.9, done && idx === chips.length - 1 ? 0.3 + 0.2 * Math.sin(t * 3) : 0.22);
+          ctx.globalAlpha = 0.9; ctx.fillStyle = '#010402'; ctx.fillRect(x0, y0, w, ch * 3);
+          const edge = '+' + '-'.repeat(half * 2 - 1) + '+';
+          const label = `U${idx + 1}`;
+          const pad = half * 2 - 1 - label.length, mid = '|' + ' '.repeat(Math.floor(pad / 2)) + label + ' '.repeat(Math.ceil(pad / 2)) + '|';
+          ctx.font = BOLD(); ctx.fillStyle = on ? '#c8ffd6' : '#3dff6e'; ctx.globalAlpha = on ? 1 : 0.35;
+          ctx.fillText(edge, x0, y0); ctx.fillText(edge, x0, y0 + ch * 2);
+          ctx.fillText(mid, x0, y0 + ch);
+          if (on) { ctx.fillStyle = '#ffffff'; ctx.fillText(label, x0 + (1 + Math.floor(pad / 2)) * cw, y0 + ch); }
+          items[idx] && items[idx].classList.toggle('is-on', on);
         });
-        // all'arrivo il marchio si accende: anelli di caratteri dall'ultima tappa
+
+        // a circuito chiuso l'ultimo chip irradia: il marchio è acceso
         if (done) {
-          const m = marks[marks.length - 1];
+          const m = chips[chips.length - 1], cx = m.c * cw + cw / 2, cy = m.r * ch + ch / 2;
           for (let ring = 0; ring < 3; ring++) {
-            const ph = ((t * 0.55 + ring / 3) % 1), rad = 20 + ph * Math.min(W, H) * 0.32, n = Math.floor(rad / 5);
-            ctx.globalAlpha = (1 - ph) * 0.75; ctx.fillStyle = '#3dff6e';
+            const ph = (t * 0.55 + ring / 3) % 1, rad = (half + 2) * cw + ph * Math.min(W, H) * 0.3, n = Math.floor(rad / 6);
+            ctx.globalAlpha = (1 - ph) * 0.7; ctx.fillStyle = '#3dff6e';
             for (let j = 0; j < n; j++) {
-              const a = (j / n) * Math.PI * 2, x = m.x + Math.cos(a) * rad, y = m.y + Math.sin(a) * rad * 0.8;
-              if (x > 0 && x < W && y > 0 && y < H) ctx.fillText(j % 3 ? '.' : '*', x - cw / 2, y - ch / 2);
+              const a = (j / n) * Math.PI * 2, x = cx + Math.cos(a) * rad, y = cy + Math.sin(a) * rad * 0.7;
+              if (x > 0 && x < W && y > 0 && y < H) ctx.fillText(j % 4 ? '.' : '*', x - cw / 2, y - ch / 2);
             }
           }
         }
@@ -566,7 +588,6 @@
     sec.__paint = () => { if (!running) draw(); };
     whenVisible(sec, (v) => { if (v && !running) { running = true; requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
   })();
-
 
   /* ---------- idee: radar che intercetta le idee ----------
      Il titolo vive dentro il radar: il fascio lo accende passando. */

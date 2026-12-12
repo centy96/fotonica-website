@@ -479,7 +479,7 @@ button { font: inherit; color: inherit; }
 }
 .win:hover .vis--poster .poster { transform: rotate(-3deg) scale(1.05); }
 
-/* ---------- metodo: mappa del percorso in caratteri ---------- */
+/* ---------- metodo: circuito stampato in caratteri ---------- */
 .method { padding-bottom: clamp(100px, 14vw, 180px); }
 @media (min-width: 760px) { .method { padding-top: 70px; } }
 .route { position: relative; height: clamp(420px, 62svh, 640px); margin-top: clamp(8px, 2vw, 20px); border: 1px solid rgba(61, 255, 110, .18); background: radial-gradient(ellipse at 50% 45%, #061a0c, #010402 78%); }
@@ -496,13 +496,13 @@ button { font: inherit; color: inherit; }
 .route__steps li.is-on { opacity: 1; filter: none; }
 .route__steps li.a-c { text-align: center; align-items: center; }
 .route__steps li.a-r { text-align: right; align-items: flex-end; }
-.route__steps li.v-b.a-l { transform: translate(-10px, 26px); }
-.route__steps li.v-b.a-c { transform: translate(-50%, 26px); }
-.route__steps li.v-b.a-r { transform: translate(calc(-100% + 10px), 26px); }
-.route__steps li.v-a.a-l { transform: translate(-10px, calc(-100% - 26px)); }
-.route__steps li.v-a.a-c { transform: translate(-50%, calc(-100% - 26px)); }
-.route__steps li.v-a.a-r { transform: translate(calc(-100% + 10px), calc(-100% - 26px)); }
-.route__steps li.s-r { transform: translate(30px, -50%); }
+.route__steps li.v-b.a-l { transform: translate(-10px, 46px); }
+.route__steps li.v-b.a-c { transform: translate(-50%, 46px); }
+.route__steps li.v-b.a-r { transform: translate(calc(-100% + 10px), 46px); }
+.route__steps li.v-a.a-l { transform: translate(-10px, calc(-100% - 46px)); }
+.route__steps li.v-a.a-c { transform: translate(-50%, calc(-100% - 46px)); }
+.route__steps li.v-a.a-r { transform: translate(calc(-100% + 10px), calc(-100% - 46px)); }
+.route__steps li.s-r { transform: translate(36px, -50%); }
 .route__steps li.s-l { transform: translate(calc(-100% - 30px), -50%); text-align: right; align-items: flex-end; }
 .route__n { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--phosphor-dim); }
 .route__t { font-family: var(--crt); font-weight: 400; font-size: clamp(30px, 2.6vw, 40px); line-height: .9; text-transform: uppercase; color: var(--phosphor); text-shadow: 0 0 14px rgba(61, 255, 110, .55); }
