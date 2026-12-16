@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261216c">
+  <link rel="stylesheet" href="css/style.css?v=20261216f">
 </head>
 <body>
 
@@ -70,11 +70,10 @@
     <nav class="nav__links" id="navLinks" aria-label="Principale">
       <a href="#servizi"><span class="mono">01</span> Servizi</a>
       <a href="#lavori"><span class="mono">02</span> Lavori</a>
-      <a href="#personali"><span class="mono">03</span> Personali</a>
-      <a href="#metodo"><span class="mono">04</span> Metodo</a>
-      <a href="#origine"><span class="mono">05</span> Origine</a>
-      <a href="#fondatore"><span class="mono">06</span> Fondatore</a>
-      <a href="#contatti"><span class="mono">07</span> Contatti</a>
+      <a href="#metodo"><span class="mono">03</span> Metodo</a>
+      <a href="#origine"><span class="mono">04</span> Origine</a>
+      <a href="#fondatore"><span class="mono">05</span> Fondatore</a>
+      <a href="#contatti"><span class="mono">06</span> Contatti</a>
     </nav>
     <div class="nav__status mono" aria-hidden="true"><span class="nav__pager" id="pager"></span><i class="led"></i> <span id="clock">--:--:--</span></div>
     <button class="nav__toggle" id="navToggle" aria-expanded="false" aria-controls="navLinks">
@@ -200,58 +199,33 @@
       </ol>
     </section>
 
-    <!-- LAVORI (contenuti segnaposto: sostituire con i casi studio reali) -->
-    <section class="work" id="lavori">
-      <div class="work__stage">
-        <canvas class="work__screen" id="workScreen" aria-hidden="true"></canvas>
-        <div class="work__copy wrap">
-          <p class="label mono">[ 02 ] Lavori</p>
-          <h2 class="h2 work__title"><span>Progetti</span> <span><em>selezionati.</em></span></h2>
-          <div class="work__now" id="workNow" aria-live="polite">
-            <p class="work__file mono" id="workFile">&gt; apri orbita.exe</p>
-            <h3 class="work__name" id="workName">Lancio di prodotto</h3>
-            <p class="work__meta mono" id="workMeta">campagna integrata · tech · 2026</p>
-          </div>
-          <ol class="work__list mono" id="workList" aria-label="Scegli un progetto">
-          <li><button type="button" data-file="orbita.exe" data-name="Lancio di prodotto" data-meta="campagna integrata · tech · 2026" aria-pressed="false"><span>01</span> <em>Lancio di prodotto</em></button></li>
-          <li><button type="button" data-file="identita_aurora.psd" data-name="Rebranding completo" data-meta="brand identity · moda · 2026" aria-pressed="false"><span>02</span> <em>Rebranding completo</em></button></li>
-          <li><button type="button" data-file="feed_social.txt" data-name="Strategia social" data-meta="social &amp; community · food · 2025" aria-pressed="false"><span>03</span> <em>Strategia social</em></button></li>
-          <li><button type="button" data-file="manifesto_estate.jpg" data-name="Campagna affissioni" data-meta="advertising · cultura · 2025" aria-pressed="false"><span>04</span> <em>Campagna affissioni</em></button></li>
-          </ol>
-        </div>
-        <div class="man__hud work__hud mono" aria-hidden="true">
-          <span id="workState">in attesa</span>
-          <span id="workPct">progetto 01/04</span>
-        </div>
-        <div class="origin__progress" aria-hidden="true"><i id="workBar"></i></div>
-      </div>
-    </section>
-
-    <!-- PROGETTI PERSONALI: uno schedario in caratteri (contenuti segnaposto: sostituire con i progetti reali) -->
-    <section class="lab wrap" id="personali">
+    <!-- LAVORI: uno schedario in caratteri (contenuti segnaposto: sostituire con i casi studio reali) -->
+    <section class="lab wrap" id="lavori">
       <div class="lab__grid">
         <div class="lab__copy">
           <header class="section-head">
-            <p class="label mono">[ 03 ] Progetti personali</p>
-            <h2 class="h2">Dal <em>cassetto.</em></h2>
-            <p class="section-head__note">Quello che accendiamo quando nessuno ce lo chiede. Tira fuori una scheda.</p>
+            <p class="label mono">[ 02 ] Lavori</p>
+            <h2 class="h2">Progetti <em>selezionati.</em></h2>
+            <p class="section-head__note">Quattro schede dal nostro archivio. Tirane fuori una, oppure sfogliale una dopo l'altra.</p>
           </header>
           <table class="lab__table mono" aria-live="polite">
-            <tr><th scope="row">scheda</th><td id="labName">font_sud</td></tr>
-            <tr><th scope="row">anno</th><td id="labYear">2025</td></tr>
-            <tr><th scope="row">tipo</th><td id="labType">tipografia</td></tr>
-            <tr><th scope="row">stato</th><td id="labState">in corso</td></tr>
+            <tr><th scope="row">progetto</th><td id="labName">Lancio di prodotto</td></tr>
+            <tr><th scope="row">servizio</th><td id="labServ">campagna integrata</td></tr>
+            <tr><th scope="row">settore</th><td id="labSect">tech</td></tr>
+            <tr><th scope="row">anno</th><td id="labYear">2026</td></tr>
           </table>
-          <p class="lab__desc mono" id="labDesc">Un carattere tipografico disegnato sulle insegne dipinte a mano dei paesi calabresi.</p>
+          <p class="lab__desc mono" id="labDesc">Un prodotto tech messo in orbita: teaser, evento di lancio e campagna su tutti i canali.</p>
         </div>
         <div class="lab__stage">
           <canvas class="lab__drawer" id="labDrawer" aria-hidden="true"></canvas>
-          <div class="lab__tabs" id="labTabs" role="group" aria-label="Schede del cassetto">
-            <button type="button" data-name="font_sud" data-title="FONT SUD" data-sub="TIPI DAL SUD" data-year="2025" data-type="tipografia" data-cat="0" data-state="in corso" data-steps="2" data-art="type" data-desc="Un carattere tipografico disegnato sulle insegne dipinte a mano dei paesi calabresi.">FONT SUD</button>
-            <button type="button" data-name="radio_faro" data-title="RADIO FARO" data-sub="ONDE DI NOTTE" data-year="2024" data-type="musica" data-cat="1" data-state="in onda" data-steps="4" data-art="radio" data-desc="Una radio notturna in streaming: musica, voci e rumore di fondo dal Mediterraneo.">RADIO FARO</button>
-            <button type="button" data-name="zine_404" data-title="ZINE 404" data-sub="PAGINE PERSE" data-year="2023" data-type="editoria" data-cat="2" data-state="esaurita" data-steps="4" data-art="zine" data-desc="Una fanzine in risografia sui siti che non esistono più. Cento copie, numerate a mano.">ZINE 404</button>
-            <button type="button" data-name="crt_camera" data-title="CRT CAMERA" data-sub="SCATTI IN CARATTERI" data-year="2025" data-type="codice" data-cat="3" data-state="beta" data-steps="3" data-art="lens" data-desc="Una fotocamera nel browser che scatta in caratteri ASCII e stampa su carta termica.">CRT CAMERA</button>
+          <div class="lab__tabs" id="labTabs" role="group" aria-label="Schede dei progetti">
+            <button type="button" data-tab="LANCIO" data-name="Lancio di prodotto" data-title="LANCIO DI PRODOTTO" data-file="orbita.exe" data-serv="campagna integrata" data-sect="tech" data-year="2026" data-art="orbit" data-desc="Un prodotto tech messo in orbita: teaser, evento di lancio e campagna su tutti i canali.">Lancio di prodotto</button>
+            <button type="button" data-tab="REBRANDING" data-name="Rebranding completo" data-title="REBRANDING COMPLETO" data-file="aurora.psd" data-serv="brand identity" data-sect="moda" data-year="2026" data-art="aurora" data-desc="Un marchio di moda riacceso da capo: nome, logo, palette e sistema visivo.">Rebranding completo</button>
+            <button type="button" data-tab="SOCIAL" data-name="Strategia social" data-title="STRATEGIA SOCIAL" data-file="feed.txt" data-serv="social &amp; community" data-sect="food" data-year="2025" data-art="social" data-desc="Un piano editoriale per una realtà food: meno rumore, più persone attorno alla tavola.">Strategia social</button>
+            <button type="button" data-tab="AFFISSIONI" data-name="Campagna affissioni" data-title="CAMPAGNA AFFISSIONI" data-file="estate.jpg" data-serv="advertising" data-sect="cultura" data-year="2025" data-art="poster" data-desc="Affissioni estive per un festival culturale: cambia canale, accendi la città.">Campagna affissioni</button>
           </div>
+          <button type="button" class="lab__ctl" data-dir="-1" aria-label="Scheda precedente"></button>
+          <button type="button" class="lab__ctl" data-dir="1" aria-label="Scheda successiva"></button>
         </div>
       </div>
     </section>
@@ -259,7 +233,7 @@
     <!-- METODO -->
     <section class="method wrap" id="metodo">
       <header class="section-head">
-        <p class="label mono">[ 04 ] Metodo</p>
+        <p class="label mono">[ 03 ] Metodo</p>
         <h2 class="h2">Come <em>accendiamo</em> un progetto</h2>
       </header>
 
@@ -279,7 +253,7 @@
       <div class="origin__sticky">
         <canvas class="origin__map" id="globe" aria-hidden="true"></canvas>
         <div class="origin__copy wrap">
-          <p class="label mono">[ 05 ] Da dove trasmettiamo</p>
+          <p class="label mono">[ 04 ] Da dove trasmettiamo</p>
           <h2 class="h2 origin__title">
             <span class="o-line">Dalla <em>Calabria</em></span>
             <span class="o-line o-line--b">al <em>mondo.</em></span>
@@ -300,7 +274,7 @@
       <div class="man__sticky">
         <canvas class="man__screen" id="manScreen" role="img" aria-label="Ritratto di Michele Centi, fondatore di Fotonica, composto da caratteri ASCII che emergono da righe di codice"></canvas>
         <div class="man__copy wrap">
-          <p class="label mono">[ 06 ] Fondatore</p>
+          <p class="label mono">[ 05 ] Fondatore</p>
           <h2 class="h2 man__title"><span>The man</span> <span>behind the</span> <span><em>machine.</em></span></h2>
           <p class="man__text">Dietro le particelle, i circuiti e le righe di codice c'è una persona che ascolta il tuo marchio prima di accenderlo.</p>
           <p class="man__who mono" id="manWho">&gt; whoami<br><b>michele centi</b> · fondatore di fotonica</p>
@@ -316,7 +290,7 @@
     <!-- CONTATTI -->
     <section class="contact wrap" id="contatti">
       <div class="contact__intro">
-        <p class="label mono">[ 07 ] Contatti</p>
+        <p class="label mono">[ 06 ] Contatti</p>
         <h2 class="h2">Accendiamo<br>qualcosa <em>insieme?</em></h2>
         <a class="contact__mail" href="mailto:ciao@fotonica.it">ciao@fotonica.it</a>
         <p class="contact__coords mono">base: Calabria, Italia<br>raggio d'azione: ovunque</p>
@@ -363,6 +337,6 @@
   <div class="cursor" id="cursor" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
-  <script src="js/main.js?v=20261216c" defer></script>
+  <script src="js/main.js?v=20261216f" defer></script>
 </body>
 </html>

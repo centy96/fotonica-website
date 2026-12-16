@@ -367,17 +367,26 @@
     whenVisible($('#servizi'), (v) => { if (v && !on) { on = true; loop(); } else if (!v) on = false; });
   }
 
-  /* ---------- progetti personali: lo schedario, in caratteri ----------
-     dietro le schede divisorie delle categorie, al centro la scheda tirata fuori, davanti le linguette dei progetti
-     e il frontale col maniglione. Scelta una linguetta, la scheda scende nel cassetto e sale la nuova, decodificandosi. */
+  /* ---------- lavori: lo schedario, in caratteri ----------
+     dietro le schede dei settori, al centro la scheda tirata fuori, davanti le linguette dei progetti
+     e il frontale col maniglione e le frecce. Ogni cartella si apre col clic; le frecce, lo swipe e le frecce
+     da tastiera le fanno ruotare; da sole girano ogni tanto. La scheda scende nel cassetto e sale la nuova, decodificandosi. */
   (() => {
-    const sec = $('#personali'), canvas = $('#labDrawer'), tabsEl = $('#labTabs');
+    const sec = $('#lavori'), canvas = $('#labDrawer'), tabsEl = $('#labTabs');
     if (!sec || !canvas || !tabsEl) return;
     const ctx = canvas.getContext('2d');
-    const btns = $$('button', tabsEl);
+    const btns = $$('button', tabsEl), ctls = $$('.lab__ctl', sec);
     const P = btns.map((b) => ({ ...b.dataset }));
-    const CATS = ['TIPOGRAFIA', 'MUSICA', 'EDITORIA', 'CODICE', 'FOTOGRAFIA', 'OGGETTI'];
-    const STEPS = ['IDEA', 'BOZZA', 'PROVA', 'LANCIO'];
+    const CATS = P.map((p) => p.sect.toUpperCase());             // dietro: un settore per progetto
+    const STEPS = ['ASCOLTO', 'FUOCO', 'EMISSIONE', 'RIFLESSO'];  // le fasi del metodo, tutte accese
+    // anche le cartelle dei settori si aprono: bottoni veri sopra quelle disegnate
+    const backs = CATS.map((c, k) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = c; b.setAttribute('aria-label', `Settore ${c.toLowerCase()}: apri ${P[k].name}`);
+      tabsEl.appendChild(b); return b;
+    });
+    const PERIOD = 6500;
+    let lastUser = -1e9, lastSwitch = 0, hoverCtl = 0;
     const SCR = '!<>-_\\/[]{}=+*^?#01$%&', RAMP = ' .:-=+*#%@';
     const COL = ['rgba(61,255,110,.3)', 'rgba(61,255,110,.66)', '#3dff6e', '#eaffef'];
     const hs = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -417,57 +426,47 @@
     /* ---- le illustrazioni delle schede: disegnate in piccolo, poi lette come luce ---- */
     const art = document.createElement('canvas'), ag = art.getContext('2d', { willReadFrequently: true });
     const ARTS = {
-      type: (g, w, h) => {
-        g.globalAlpha = 0.5;
-        [0.2, 0.47, 0.86].forEach((y) => g.fillRect(0, h * y, w, Math.max(1, h * 0.022)));
-        g.globalAlpha = 1; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-        g.font = `italic 700 ${h * 0.95}px Georgia, "Times New Roman", serif`; g.fillText('S', w * 0.33, h * 0.86);
-        g.font = `700 ${h * 0.58}px Georgia, "Times New Roman", serif`; g.fillText('a', w * 0.74, h * 0.86);
-      },
-      radio: (g, w, h, t) => {
-        const cx = w / 2, cy = h * 0.32, lw = Math.max(1.5, h * 0.035);
+      // lancio di prodotto: un nucleo, tre orbite, un fotone che gira
+      orbit: (g, w, h, t) => {
+        const cx = w / 2, cy = h / 2, R = Math.min(w * 0.46, h * 0.9), lw = Math.max(1.5, h * 0.03);
         g.lineWidth = lw;
-        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - w * 0.14, h); g.moveTo(cx, cy); g.lineTo(cx + w * 0.14, h);
-        for (let k = 1; k < 4; k++) { const y = cy + (h - cy) * (k / 4), d = w * 0.14 * (k / 4); g.moveTo(cx - d, y); g.lineTo(cx + d, y); }
-        g.stroke();
-        g.beginPath(); g.arc(cx, cy, lw * 1.8, 0, Math.PI * 2); g.fill();
-        for (let k = 0; k < 4; k++) {
-          const f = (t * 0.35 + k / 4) % 1, r = (0.12 + 0.88 * f) * Math.min(w * 0.5, h * 0.75);
-          g.globalAlpha = 1 - f;
-          g.beginPath(); g.arc(cx, cy, r, -0.55, 0.55); g.stroke();
-          g.beginPath(); g.arc(cx, cy, r, Math.PI - 0.55, Math.PI + 0.55); g.stroke();
+        for (let k = 0; k < 3; k++) {
+          g.save(); g.translate(cx, cy); g.rotate(k * Math.PI / 3 + t * 0.15);
+          g.globalAlpha = 0.75; g.beginPath(); g.ellipse(0, 0, R, R * 0.32, 0, 0, Math.PI * 2); g.stroke();
+          if (k === 0) { const a = t * 1.6; g.globalAlpha = 1; g.beginPath(); g.arc(Math.cos(a) * R, Math.sin(a) * R * 0.32, lw * 2.4, 0, Math.PI * 2); g.fill(); }
+          g.restore();
         }
-        g.globalAlpha = 1;
+        g.globalAlpha = 1; g.beginPath(); g.arc(cx, cy, R * 0.16, 0, Math.PI * 2); g.fill();
       },
-      zine: (g, w, h, t) => {
-        const pw = w * 0.56, ph = h * 0.84, lw = Math.max(1.5, h * 0.03);
-        g.lineWidth = lw;
-        for (let k = 2; k >= 0; k--) {
-          const x = w * 0.18 + k * w * 0.07, y = h * 0.06 + k * h * 0.035 + (k === 0 ? Math.sin(t * 2) * h * 0.012 : 0);
-          g.fillStyle = '#000'; g.fillRect(x, y, pw, ph);
-          g.globalAlpha = k ? 0.55 : 1; g.fillStyle = g.strokeStyle = '#fff'; g.strokeRect(x, y, pw, ph); g.globalAlpha = 1;
-          if (!k) {
-            g.font = `700 ${ph * 0.3}px "Geist Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
-            g.fillText('404', x + pw / 2, y + ph * 0.25);
-            const s = pw / 9;
-            for (let yy = y + ph * 0.5; yy < y + ph - s * 0.4; yy += s) for (let xx = x + s * 0.7; xx < x + pw - s * 0.4; xx += s) {
-              const rr = s * 0.48 * clamp((yy - (y + ph * 0.45)) / (ph * 0.55), 0.15, 1);
-              g.beginPath(); g.arc(xx, yy, rr, 0, Math.PI * 2); g.fill();
-            }
-          }
+      // rebranding: la A del nuovo marchio, con una stella che si accende
+      aurora: (g, w, h, t) => {
+        g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+        g.font = `700 ${h * 1.0}px Georgia, "Times New Roman", serif`; g.fillText('A', w * 0.42, h * 0.9);
+        const s = h * (0.12 + 0.06 * (0.5 + 0.5 * Math.sin(t * 3))), x = w * 0.8, y = h * 0.24;
+        g.beginPath(); g.moveTo(x, y - s * 1.6); g.lineTo(x + s * 0.35, y); g.lineTo(x, y + s * 1.6); g.lineTo(x - s * 0.35, y); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(x - s * 1.6, y); g.lineTo(x, y + s * 0.35); g.lineTo(x + s * 1.6, y); g.lineTo(x, y - s * 0.35); g.closePath(); g.fill();
+      },
+      // strategia social: le persone crescono, il rumore cala
+      social: (g, w, h, t) => {
+        const n = 6, bw = w / (n * 1.6);
+        for (let k = 0; k < n; k++) {
+          const v = 0.25 + 0.65 * (k / (n - 1)) + 0.06 * Math.sin(t * 2 + k);
+          g.globalAlpha = 0.55 + 0.45 * (k / (n - 1));
+          g.fillRect(w * 0.08 + k * bw * 1.6, h * (0.92 - v * 0.82), bw, h * v * 0.82);
         }
+        g.globalAlpha = 1; g.fillRect(0, h * 0.92, w, Math.max(1.5, h * 0.03));
       },
-      lens: (g, w, h, t) => {
-        const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.47, lw = Math.max(1.5, h * 0.03);
-        g.lineWidth = lw;
-        g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
-        g.beginPath(); g.arc(cx, cy, R * 0.8, 0, Math.PI * 2); g.fill();
-        // il diaframma: sei lamelle che respirano
-        const a0 = t * 0.5, rr = R * (0.36 + 0.12 * Math.sin(t * 1.3));
-        g.fillStyle = '#000'; g.beginPath();
-        for (let k = 0; k < 6; k++) { const a = a0 + (k / 6) * Math.PI * 2; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
-        g.closePath(); g.fill();
-        g.fillStyle = '#fff'; g.beginPath(); g.arc(cx - rr * 0.35, cy - rr * 0.35, rr * 0.16, 0, Math.PI * 2); g.fill();
+      // affissioni: un manifesto a mezzetinte attraversato da una fascia
+      poster: (g, w, h, t) => {
+        const s = Math.min(w, h) / 7;
+        for (let y = s / 2; y < h; y += s) for (let x = s / 2; x < w; x += s) {
+          const r = s * 0.5 * clamp(1 - Math.hypot(x - w * 0.3, y - h * 0.35) / (Math.max(w, h) * 0.9), 0.08, 1);
+          g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+        }
+        g.save(); g.translate(w / 2, h * 0.62); g.rotate(-0.18 + 0.02 * Math.sin(t));
+        g.fillStyle = '#000'; g.fillRect(-w, -h * 0.13, w * 2, h * 0.26);
+        g.fillStyle = '#fff'; g.fillRect(-w, -h * 0.09, w * 2, h * 0.18);
+        g.restore();
       }
     };
     const drawArt = (kind, c0, r0, nc, nr, t) => {
@@ -526,10 +525,10 @@
       const xw = Math.max(9, Math.round(w * 0.28)), tw = w - xw - 2;
       hl(c0, c0 + tw - 1, r0, ' ', 3, 1);
       justify(c0 + 1, c0 + tw - 2, r0, pj.title, 3, 1);
-      const sp = spaced(pj.sub, tw - 2);
+      const sp = spaced(pj.file.toUpperCase(), tw - 2);
       put(c0, r0 + 1, '|', 2); put(c0 + tw - 1, r0 + 1, '|', 2); text(c0 + 1 + Math.floor((tw - 2 - sp.length) / 2), r0 + 1, sp, 2);
       hl(c0 + 1, c0 + tw - 2, r0 + 2, '-', 1); put(c0, r0 + 2, '+', 1); put(c0 + tw - 1, r0 + 2, '+', 1);
-      text(c0, r0 + 3, fit(`N.0${sel + 1} / ${pj.year} / ${pj.name}`, tw), 0);
+      text(c0, r0 + 3, fit(`N.0${sel + 1} / ${pj.year} / ${pj.file}`, tw), 0);
       const xa = c0 + tw + 2, xb = c1;
       box(xa, r0, xb, r0 + 4, 1);
       // le due diagonali, basse e larghe: ogni colonna sceglie il segno alla sua altezza
@@ -546,17 +545,22 @@
       box(c0, r0 + 7, c0 + bw, yd + 2, 1);
       const nr = clamp(G.yf - 2 - (r0 + 8), 3, 11);
       drawArt(pj.art, c0 + 1, r0 + 8, bw - 1, nr, now / 1000);
-      for (let r = r0 + 7; r <= r0 + 10; r++) hl(ra, c1, r, ' ', 3, 1);
-      text(ra + 1, r0 + 8, fit(pj.type.toUpperCase(), c1 - ra - 1), 3, 1);
-      text(ra + 1, r0 + 9, fit(`${pj.state.toUpperCase()} / ${pj.year}`, c1 - ra - 1), 3, 1);
-      text(ra, r0 + 12, 'AVANZAMENTO', 0);
+      // il servizio va a capo se non ci sta
+      const bwi = c1 - ra - 1, sv = pj.serv.toUpperCase(), cut = sv.length > bwi ? sv.lastIndexOf(' ', bwi) : -1;
+      const lines = cut > 0 ? [sv.slice(0, cut), sv.slice(cut + 1)] : [sv];
+      lines.push(`${pj.sect.toUpperCase()} / ${pj.year}`);
+      for (let r = r0 + 7; r <= r0 + 9 + lines.length - 1; r++) hl(ra, c1, r, ' ', 3, 1);
+      lines.forEach((l, k) => text(ra + 1, r0 + 8 + k, fit(l, bwi), 3, 1));
+      text(ra, r0 + 12, 'FASI', 0);
       box(ra, r0 + 13, c1, r0 + 15, 1);
-      const n = +pj.steps, blink = Math.floor(now / 500) % 2;
+      const n = 4, blink = Math.floor(now / 500) % 2;
       const dot = (k) => (k < n - 1 || (k === n - 1 && !blink) ? '@' : 'o');
       let line = STEPS.map((s, k) => `${dot(k)} ${s}`).join('  ');
+      if (line.length > c1 - ra - 3) line = STEPS.map((s, k) => `${dot(k)} ${s[0]}`).join(' ');
       if (line.length > c1 - ra - 3) line = STEPS.map((s, k) => dot(k)).join('--') + ` ${n}/4`;
       text(ra + 2, r0 + 14, fit(line, c1 - ra - 3), 2);
-      text(ra, r0 + 17, fit(`RIF. FTN-0${sel + 1}-${pj.year.slice(2)}`, c1 - ra + 1), 0);
+      const rif = `RIF. FTN-0${sel + 1}-${pj.year.slice(2)}`;
+      text(ra, r0 + 17, rif.length + 13 <= c1 - ra + 1 ? rif + ' / CONSEGNATO' : rif, 0);
       scram = false;
     };
 
@@ -571,7 +575,13 @@
         if (i === hh - 1) hl(l + 1, rr - 1, r, '_', 1);
       }
       // il maniglione: tre barre impilate
-      const hw = clamp(Math.round((R0 - L0) * 0.2) | 1, 11, 21), hr = yd + 2 + Math.floor(hh * 0.38), hc = Math.round((L0 + R0) / 2 - hw / 2);
+      const hw = clamp(Math.round((R0 - L0) * 0.2) | 1, 11, 21), hr = yd + hh - 3, hc = Math.round((L0 + R0) / 2 - hw / 2);
+      // le frecce per sfogliare, col contatore in mezzo
+      const cnt = `${String(sel + 1).padStart(2, '0')}/${String(P.length).padStart(2, '0')}`, gap = 4;
+      const cx = Math.round((L0 + R0) / 2), yc = yd + 3;
+      G.ctl = [[cx - Math.ceil(cnt.length / 2) - gap - 5, yc], [cx + Math.floor(cnt.length / 2) + gap, yc]];
+      text(cx - Math.ceil(cnt.length / 2), yc, cnt, 2);
+      G.ctl.forEach(([c, r], k) => text(c, r, k ? '[ > ]' : '[ < ]', hoverCtl === (k ? 1 : -1) ? 3 : 2));
       text(hc, hr, `.${'-'.repeat(hw - 2)}.`, 2);
       text(hc, hr + 1, `(${'_'.repeat(hw - 2)})`, 2);
       text(hc + 1, hr + 2, `(${'_'.repeat(hw - 4)})`, 2);
@@ -588,14 +598,23 @@
       ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; chh = Math.round(fs * 1.2);
       cols = Math.floor(W / cw); rows = Math.floor(H / chh); ox = (W - cols * cw) / 2;
       B = new Array(cols * rows).fill(' '); L = new Uint8Array(cols * rows); IV = new Uint8Array(cols * rows);
-      const NB = cols < 70 ? 4 : 6, hh = clamp(Math.round(rows * 0.16), 7, 10);
+      const NB = CATS.length, hh = clamp(Math.round(rows * 0.17), 8, 10);
       const x0 = 3, x1 = cols - 4, yd = rows - 2 - hh, yf = yd - 8;
-      const tw = clamp(Math.round(cols * 0.24), 14, 22);
+      const tw = clamp(Math.max(...P.map((p) => p.tab.length), ...CATS.map((c) => c.length)) + 6, 12, Math.floor(cols * 0.36));
       G = { NB, hh, x0, x1, yd, yf, tw, t: 2 + (NB - 1) * 2 + 3, cl: x0 + 1, cr: x1 - 1 };
       // le linguette vere (bottoni) sopra quelle disegnate
       btns.forEach((b, k) => {
         const [a, bb] = tabAt(k, tw), y = yf + k * 2;
         Object.assign(b.style, { left: ox + a * cw + 'px', top: (y - 1) * chh + 'px', width: (bb - a + 1) * cw + 'px', height: 2 * chh + 'px' });
+      });
+      backs.forEach((b, k) => {
+        const [a, bb] = tabAt(k, tw), y = 2 + k * 2;
+        Object.assign(b.style, { left: ox + a * cw + 'px', top: (y - 1) * chh + 'px', width: (bb - a + 1) * cw + 'px', height: 2 * chh + 'px' });
+      });
+      const L0 = x0 - 2, R0 = x1 + 2, cx = Math.round((L0 + R0) / 2), yc = yd + 3;
+      ctls.forEach((b, k) => {
+        const c = k ? cx + 2 + 4 : cx - 3 - 4 - 5;
+        Object.assign(b.style, { left: ox + (c - 1) * cw + 'px', top: (yc - 0.5) * chh + 'px', width: 7 * cw + 'px', height: 2 * chh + 'px' });
       });
       lastKey = '';
     };
@@ -603,18 +622,40 @@
     const fill = () => {
       const pj = P[sel];
       $('#labName').textContent = pj.name; $('#labYear').textContent = pj.year;
-      $('#labType').textContent = pj.type; $('#labState').textContent = pj.state;
+      $('#labServ').textContent = pj.serv; $('#labSect').textContent = pj.sect;
       $('#labDesc').textContent = pj.desc;
       ['.lab__table', '#labDesc'].forEach((s) => { const el = $(s); el.classList.toggle('is-flick', false); void el.offsetWidth; el.classList.toggle('is-flick', true); });
       btns.forEach((b, k) => b.setAttribute('aria-pressed', k === sel ? 'true' : 'false'));
     };
-    const choose = (k) => {
+    const choose = (k, auto = false) => {
+      if (!auto) lastUser = performance.now();
       want = k;
       if (reduce) { sel = k; fill(); draw(); return; }
       if (k === sel && phase !== 'down') return;
       if (phase !== 'down') { downFrom = off; phase = 'down'; t0 = performance.now(); }
       if (!running) requestAnimationFrame(draw);
     };
+    const step = (d) => choose((((phase === 'down' ? want : sel) + d) % P.length + P.length) % P.length);
+    ctls.forEach((b) => {
+      const d = +b.dataset.dir;
+      b.addEventListener('click', () => step(d));
+      b.addEventListener('mouseenter', () => { hoverCtl = d; });
+      b.addEventListener('mouseleave', () => { hoverCtl = 0; });
+    });
+    backs.forEach((b, k) => b.addEventListener('click', () => choose(k)));
+    // frecce da tastiera dentro lo schedario
+    sec.querySelector('.lab__stage').addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); step(1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+    });
+    // col dito: uno swipe orizzontale fa ruotare le schede
+    let sx = null, sy = 0;
+    canvas.parentElement.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, { passive: true });
+    canvas.parentElement.addEventListener('touchend', (e) => {
+      if (sx === null) return;
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+      if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) step(dx < 0 ? 1 : -1);
+    }, { passive: true });
     btns.forEach((b, k) => {
       b.addEventListener('click', () => choose(k));
       b.addEventListener('mouseenter', () => { hover = k; if (!running) draw(); });
@@ -635,24 +676,26 @@
       } else if (phase === 'up') {
         const k = clamp((now - t0) / 620, 0, 1);
         off = Math.round(low * Math.pow(1 - k, 3));
-        if (k >= 1) phase = 'idle';
+        if (k >= 1) { phase = 'idle'; lastSwitch = now; }
       } else off = 0;
+      // da sole, ogni tanto, le schede ruotano (non se le stai guardando da vicino)
+      if (phase === 'idle' && running && hover < 0 && !hoverCtl && now - lastSwitch > PERIOD && now - lastUser > PERIOD * 2) choose((sel + 1) % P.length, true);
       dp = reduce ? 9 : (now - dec0) / 850;
       const busy = phase === 'down' || phase === 'up' || dp < 1.1;
       tick = Math.floor(now / 70);
-      const key = `${off}|${busy ? Math.floor(now / 40) : Math.floor(now / 140)}|${hover}|${sel}|${W}x${H}`;
+      const key = `${off}|${busy ? Math.floor(now / 40) : Math.floor(now / 140)}|${hover}|${hoverCtl}|${sel}|${W}x${H}`;
       if (key !== lastKey) {
         lastKey = key;
         B.fill(' '); L.fill(0); IV.fill(0);
         const pj = P[sel];
         for (let k = 0; k < G.NB; k++) {
-          const y = 2 + k * 2, ins = G.NB - 1 - k, [a, b] = tabAt(k, G.tw), on = +pj.cat === k;
+          const y = 2 + k * 2, ins = G.NB - 1 - k, [a, b] = tabAt(k, G.tw), on = k === sel;
           divider(y, G.x0 + 2 + ins, G.x1 - 2 - ins, a, b, CATS[k], on ? 3 : 0);
         }
         card(G.t + off, now);
         for (let k = 0; k < P.length; k++) {
           const [a, b] = tabAt(k, G.tw);
-          divider(G.yf + k * 2, G.x0, G.x1, a, b, P[k].title, 1, k === sel && phase !== 'down' ? 1 : k === hover ? 2 : 0);
+          divider(G.yf + k * 2, G.x0, G.x1, a, b, P[k].tab, 1, k === sel && phase !== 'down' ? 1 : k === hover ? 2 : 0);
         }
         front();
         render();
@@ -916,200 +959,6 @@
 
     setup(); draw();
     document.fonts && document.fonts.load(FONT()).then(() => { setup(); draw(); });
-    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); draw(); }, 150); });
-    sec.__paint = () => { if (!running) draw(); };
-    whenVisible(sec, (v) => { if (v && !running) { running = true; requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');
-  })();
-
-  /* ---------- lavori: i progetti trasmessi in caratteri ASCII ----------
-     come la Calabria e il ritratto: una schermata a tutto campo; i progetti si decodificano uno dopo l'altro. */
-  (() => {
-    const sec = $('#lavori'), canvas = $('#workScreen');
-    if (!sec || !canvas) return;
-    const ctx = canvas.getContext('2d');
-    const btns = $$('#workList button');
-    const P = btns.map((b) => ({ file: b.dataset.file, name: b.dataset.name, meta: b.dataset.meta }));
-    const fileEl = $('#workFile'), nameEl = $('#workName'), metaEl = $('#workMeta'), now$ = $('#workNow');
-    const stateEl = $('#workState'), pctEl = $('#workPct'), bar = $('#workBar');
-    const PERIOD = 5600, DEC = 900;                      // ms per progetto, ms di decodifica
-    const RAMP = ' .:-=+*#%@', SCR = '!<>-_\\/[]{}=+*^?#01$%&';
-    const hsh = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
-
-    let W = 0, H = 0, dpr = 1, fs = 12, cw = 7, ch = 14, cols = 0, rows = 0;
-    let ax = 0, ay = 0, ac = 0, ar = 0, aw = 0, ah = 0;        // riquadro dell'immagine, in celle e in px
-    let thr = null, grid = null, prev = null, val = null;
-    let cur = 0, ts = null, running = false, lastKey = '', shownIdx = -1;
-    const src = document.createElement('canvas'), sg = src.getContext('2d', { willReadFrequently: true });
-    const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
-
-    const setup = () => {
-      W = canvas.clientWidth; H = canvas.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2);
-      if (!W || !H) return;
-      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      const wide = W >= 900;
-      fs = wide ? 12 : 7;                                         // sui telefoni caratteri più fitti: più dettaglio
-      ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; ch = Math.round(fs * 1.18);
-      cols = Math.floor(W / cw); rows = Math.floor(H / ch);
-      // il riquadro: a destra del testo su schermi larghi, al centro sui telefoni
-      const r = wide ? [0.42, 0.15, 0.96, 0.84] : [0.03, 0.29, 0.97, 0.73];
-      ac = Math.round((r[0] * W) / cw) + 1; ar = Math.round((r[1] * H) / ch) + 1;
-      const c1 = Math.round((r[2] * W) / cw) - 1, r1 = Math.round((r[3] * H) / ch) - 1;
-      ax = ac * cw; ay = ar * ch;
-      const n = Math.max(4, c1 - ac), m = Math.max(4, r1 - ar);
-      aw = n * cw; ah = m * ch;
-      src.width = n * 2; src.height = m * 2;
-      thr = new Float32Array(n * m);
-      for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) thr[y * n + x] = hsh(x, y) * 0.7 + (x / n) * 0.3;
-      grid = new Array(n * m).fill(' '); prev = new Array(n * m).fill(' '); val = new Float32Array(n * m);
-      lastKey = '';
-    };
-    const N = () => src.width / 2, M = () => src.height / 2;
-
-    // le quattro scene, disegnate in luce bianca su nero e poi lette come caratteri
-    const fit = (txt, font, maxW, size) => { sg.font = `${size}px ${font}`; const w = sg.measureText(txt).width; return w > maxW ? size * (maxW / w) : size; };
-    const scenes = [
-      // 01 · orbita: tre orbite e un fotone che gira
-      (w, h, t) => {
-        const cx = w / 2, cy = h / 2, R = Math.min(w * 0.46, h * 0.62);
-        sg.lineWidth = Math.max(2, cw * 0.5); sg.strokeStyle = '#fff';
-        [[t * 0.25, 1, 0.24, 1], [Math.PI / 3, 0.78, 0.36, 0.55], [-Math.PI / 6, 0.5, 0.7, 0.75]].forEach(([a, rx, ry, al]) => {
-          sg.save(); sg.translate(cx, cy); sg.rotate(a); sg.globalAlpha = al; sg.beginPath(); sg.ellipse(0, 0, R * rx, R * ry, 0, 0, Math.PI * 2); sg.stroke(); sg.restore();
-        });
-        const g = sg.createRadialGradient(cx, cy, 0, cx, cy, R * 0.2);
-        g.addColorStop(0, '#fff'); g.addColorStop(0.55, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-        sg.globalAlpha = 1; sg.fillStyle = g; sg.beginPath(); sg.arc(cx, cy, R * 0.2, 0, Math.PI * 2); sg.fill();
-        const a = t * 0.25, b = t * 1.3, px = R * Math.cos(b), py = R * 0.24 * Math.sin(b);
-        const fx = cx + px * Math.cos(a) - py * Math.sin(a), fy = cy + px * Math.sin(a) + py * Math.cos(a);
-        sg.beginPath(); sg.arc(fx, fy, cw * 1.1, 0, Math.PI * 2); sg.fill();
-      },
-      // 02 · Aurora: il marchio con un riflesso che lo attraversa
-      (w, h, t) => {
-        const size = fit('Aurora', '"VT323", monospace', w * 0.9, h * 0.62);
-        sg.font = `${size}px "VT323", monospace`; sg.textAlign = 'center'; sg.textBaseline = 'middle';
-        sg.globalAlpha = 0.62; sg.fillStyle = '#fff'; sg.fillText('Aurora', w / 2, h * 0.44);
-        sg.globalCompositeOperation = 'source-atop';
-        const sx = ((t * 0.35) % 1.6 - 0.3) * w, gr = sg.createLinearGradient(sx - w * 0.2, 0, sx + w * 0.2, h);
-        gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        sg.globalAlpha = 1; sg.fillStyle = gr; sg.fillRect(0, 0, w, h);
-        sg.globalCompositeOperation = 'source-over';
-        sg.font = `${size}px "VT323", monospace`;
-        const tw = 0.6 + 0.4 * Math.sin(t * 2.2), fx = w / 2 + sg.measureText('Aurora').width / 2, fy = h * 0.44 - size * 0.32, L = cw * 4 * tw;
-        sg.globalAlpha = tw; sg.fillRect(fx - L, fy - 1.5, L * 2, 3); sg.fillRect(fx - 1.5, fy - L * 0.6, 3, L * 1.2);
-      },
-      // 03 · community: si carica, più persone e meno rumore
-      (w, h, t) => {
-        sg.textAlign = 'left'; sg.textBaseline = 'middle'; sg.fillStyle = '#fff';
-        const x0 = w * 0.06;
-        const bw = w * 0.84, k = Math.floor(((t * 0.3) % 1) * 18) / 17;
-        sg.globalAlpha = 0.9; sg.lineWidth = Math.max(2, cw * 0.4); sg.strokeStyle = '#fff'; sg.strokeRect(x0, h * 0.22, bw, h * 0.08);
-        sg.fillRect(x0 + 4, h * 0.22 + 4, Math.max(0, (bw - 8) * Math.min(1, k)), h * 0.08 - 8);
-        const big = fit('+ PERSONE.', '"VT323", monospace', w * 0.86, h * 0.3);
-        sg.font = `${big}px "VT323", monospace`; sg.globalAlpha = 1;
-        sg.fillText('+ PERSONE.', x0, h * 0.5); sg.globalAlpha = 0.9; sg.fillText('- RUMORE.', x0, h * 0.5 + big * 0.85);
-        if (Math.floor(t * 2) % 2) { sg.globalAlpha = 0.9; sg.fillRect(x0 + sg.measureText('- RUMORE. ').width, h * 0.5 + big * 0.55, big * 0.32, big * 0.6); }   // cursore
-      },
-      // 04 · affissione: un manifesto inclinato sopra un retino che scorre
-      (w, h, t) => {
-        const step = Math.max(cw * 2.2, 10);
-        sg.fillStyle = '#fff';
-        for (let y = step / 2; y < h; y += step) for (let x = step / 2; x < w; x += step) {
-          const rr = (0.5 + 0.5 * Math.sin((x + y) * 0.02 - t * 2)) * step * 0.32;
-          sg.globalAlpha = 0.35; sg.beginPath(); sg.arc(x, y, rr, 0, Math.PI * 2); sg.fill();
-        }
-        const glitch = (t % 3.4) < 0.16;
-        sg.save(); sg.translate(w / 2 + (glitch ? cw * 3 : 0), h / 2); sg.rotate(-0.1);
-        const size = fit('CANALE.', '"VT323", monospace', w * 0.78, h * 0.4);
-        sg.font = `${size}px "VT323", monospace`; sg.textAlign = 'center'; sg.textBaseline = 'middle';
-        sg.globalAlpha = 1; sg.fillStyle = '#000'; sg.fillRect(-w * 0.44, -size * 0.95, w * 0.88, size * 1.9);
-        sg.fillStyle = '#fff'; sg.globalAlpha = 0.35; sg.fillText('CAMBIA', 4, -size * 0.42 + 4); sg.fillText('CANALE.', 4, size * 0.44 + 4);
-        sg.globalAlpha = 1; sg.fillText('CAMBIA', 0, -size * 0.42); sg.fillText('CANALE.', 0, size * 0.44);
-        sg.restore();
-      },
-    ];
-
-    const render = (i, t) => {
-      const n = N(), m = M();
-      sg.setTransform(1, 0, 0, 1, 0, 0); sg.globalAlpha = 1; sg.globalCompositeOperation = 'source-over';
-      sg.clearRect(0, 0, src.width, src.height);                // fondo trasparente: il riflesso resta sulle lettere
-      sg.setTransform(src.width / aw, 0, 0, src.height / ah, 0, 0);
-      scenes[i](aw, ah, t);
-      const d = sg.getImageData(0, 0, src.width, src.height).data, sw = src.width;
-      for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) {
-        let s = 0;
-        for (let yy = 0; yy < 2; yy++) for (let xx = 0; xx < 2; xx++) { const o = ((y * 2 + yy) * sw + x * 2 + xx) * 4; s += (d[o] * d[o + 3]) / 255; }
-        const v = s / (4 * 255), k = y * n + x;
-        val[k] = v;
-        grid[k] = v < 0.07 ? ' ' : RAMP[Math.min(RAMP.length - 1, 1 + Math.floor(v * (RAMP.length - 1)))];
-      }
-    };
-
-    const show = (i) => {
-      const p = P[i];
-      fileEl.textContent = `> apri ${p.file}`; nameEl.textContent = p.name; metaEl.textContent = p.meta;
-      btns.forEach((b, k) => { b.classList.toggle('is-on', k === i); b.setAttribute('aria-pressed', k === i ? 'true' : 'false'); });
-      now$.classList.remove('is-flick'); void now$.offsetWidth; now$.classList.add('is-flick');
-      shownIdx = i;
-    };
-    const jump = (i, now) => { prev = grid.slice(); cur = i; ts = now; show(i); };
-    btns.forEach((b, k) => b.addEventListener('click', () => { jump(k, performance.now() - (reduce ? DEC * 2 : 0)); if (!running || reduce) draw(); }));
-
-    const LV = 6, buckets = Array.from({ length: LV * 2 }, () => []);
-    const draw = (now) => {
-      now = now || performance.now();
-      if (!thr) { if (running) requestAnimationFrame(draw); return; }
-      const paged = document.documentElement.classList.contains('is-paged') && !reduce;
-      // la scena parte da capo a ogni ingresso
-      if (paged && !(sec.classList.contains('is-cur') && sec.__t0 != null && now >= sec.__t0)) {
-        if (ts !== null || shownIdx !== 0) { ts = null; cur = 0; prev.fill(' '); grid.fill(' '); show(0); }
-      } else {
-        if (ts === null) { ts = paged ? sec.__t0 : reduce ? now - DEC * 2 : now; cur = cur || 0; if (shownIdx !== cur) show(cur); }
-        if (!reduce && now - ts > PERIOD) { jump((cur + 1) % P.length, ts + PERIOD); }
-      }
-      const live = ts !== null, el = live ? now - ts : 0, dec = live ? clamp(el / DEC, 0, 1.4) : 0;
-      const t = (reduce ? 1 : now) / 1000;
-      const key = `${live ? Math.floor(now / 50) : 'idle'}|${W}x${H}|${cur}`;
-      if (key === lastKey) { if (running && !reduce) requestAnimationFrame(draw); return; }
-      lastKey = key;
-
-      if (live) render(cur, t);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-      ctx.font = FONT(); ctx.textBaseline = 'top';
-      const n = N(), m = M();
-      buckets.forEach((b) => (b.length = 0));
-      const put = (hot, a, chr, x, y) => { const l = Math.max(0, Math.min(LV - 1, Math.round(a * (LV - 1)))); buckets[(hot ? LV : 0) + l].push(chr, x, y); };
-      for (let y = 0; y < m; y++) for (let x = 0; x < n; x++) {
-        const k = y * n + x, th = thr[k];
-        let chr, a, hot = false;
-        if (!live) { chr = ' '; }
-        else if (th < dec - 0.2) { chr = grid[k]; a = 0.3 + val[k] * 0.7; hot = val[k] > 0.8; }
-        else if (th < dec) { chr = SCR[(Math.floor(t * 30) + x * 7 + y * 13) % SCR.length]; a = 0.9; hot = true; }
-        else { chr = prev[k]; a = 0.35; }
-        if (chr !== ' ') put(hot, a, chr, ax + x * cw, ay + y * ch);
-      }
-      // la cornice, come una finestra a caratteri, col nome del file
-      const fx = ax - cw, fy = ay - ch, fw = n + 2, label = `[ ${P[cur].file} ]`;
-      const top = '+-' + label + '-'.repeat(Math.max(0, fw - 3 - label.length)) + '+';
-      const bot = '+' + '-'.repeat(fw - 2) + '+';
-      for (let j = 0; j < top.length; j++) put(j > 1 && j < 2 + label.length, 0.55, top[j], fx + j * cw, fy);
-      for (let j = 0; j < bot.length; j++) put(false, 0.4, bot[j], fx + j * cw, ay + m * ch);
-      for (let y = 0; y < m; y++) { put(false, 0.4, '|', fx, ay + y * ch); put(false, 0.4, '|', ax + n * cw, ay + y * ch); }
-      for (let k = 0; k < buckets.length; k++) {
-        const q = buckets[k]; if (!q.length) continue;
-        const hot = k >= LV, l = k % LV;
-        ctx.fillStyle = hot ? '#c8ffd6' : '#3dff6e'; ctx.globalAlpha = 0.12 + (l / (LV - 1)) * 0.88;
-        for (let i = 0; i < q.length; i += 3) ctx.fillText(q[i], q[i + 1], q[i + 2]);
-      }
-      ctx.globalAlpha = 1;
-
-      const frac = live ? clamp(el / PERIOD, 0, 1) : 0;
-      bar.style.width = (((cur + (paged ? frac : 1)) / P.length) * 100).toFixed(1) + '%';
-      stateEl.textContent = !live ? 'in attesa' : dec < 1.2 ? 'decodifica in corso' : 'in onda';
-      pctEl.textContent = `progetto ${String(cur + 1).padStart(2, '0')}/${String(P.length).padStart(2, '0')}`;
-      if (running && !reduce) requestAnimationFrame(draw);
-    };
-
-    setup(); show(0); draw();
-    document.fonts && document.fonts.load('40px "VT323"').then(() => { setup(); draw(); });
     let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); draw(); }, 150); });
     sec.__paint = () => { if (!running) draw(); };
     whenVisible(sec, (v) => { if (v && !running) { running = true; requestAnimationFrame(draw); } else if (!v) running = false; }, '50% 0px 50% 0px');

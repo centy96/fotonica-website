@@ -749,47 +749,8 @@ html.is-paged .ribbon { flex: none; }
 html.is-paged .manifesto__text { max-width: none; margin-left: 0; text-wrap: pretty; }
 html.is-paged .manifesto .label { margin-bottom: 14px; }
 
-/* ---------- lavori: i progetti trasmessi in caratteri, come Calabria e ritratto ---------- */
-.work { position: relative; height: 100vh; height: 100svh; min-height: 560px; border-top: 1px solid var(--line); }
-.work__stage { position: relative; height: 100%; overflow: hidden; }
-.work__screen { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 3px rgba(61, 255, 110, .45)); }
-.work__stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px); }
-.work__copy { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; justify-content: center; pointer-events: none; }
-.work__copy > * { max-width: min(36vw, 460px); }
-.work__copy .h2, .work__copy p, .work__name { text-shadow: 0 0 18px var(--ink), 0 0 36px var(--ink), 0 0 2px var(--ink); }
-.work__title span { display: block; }
-.work__now { margin-top: 30px; }
-.work__now.is-flick { animation: work-flick .5s steps(4) both; }
+/* ---------- lavori: lo schedario in caratteri ---------- */
 @keyframes work-flick { 0% { opacity: 0; } 30% { opacity: .8; } 45% { opacity: .2; } 100% { opacity: 1; } }
-.work__file { margin: 0; font-size: 12px; text-transform: none; color: var(--phosphor); text-shadow: 0 0 8px rgba(61, 255, 110, .6) !important; }
-.work__name { margin: 10px 0 6px; font-family: var(--crt); font-weight: 400; font-size: clamp(36px, 3.2vw, 50px); line-height: .95; color: var(--paper); }
-.work__meta { margin: 0; font-size: 12px; color: var(--paper-faint); }
-.work__list { list-style: none; margin: 28px 0 0; padding: 0; display: grid; gap: 2px; pointer-events: auto; }
-.work__list button { background: none; border: 0; padding: 5px 0; font: inherit; font-size: 12px; text-align: left; color: var(--phosphor-dim); cursor: pointer; transition: color .25s, text-shadow .25s; }
-.work__list button::before { content: "  "; white-space: pre; }
-.work__list button span { color: rgba(61, 255, 110, .38); margin-right: 8px; }
-.work__list button em { font-style: normal; }
-.work__list button:hover, .work__list button.is-on { color: var(--phosphor); text-shadow: 0 0 8px rgba(61, 255, 110, .6); }
-.work__list button.is-on::before { content: "> "; }
-.work__list button.is-on span { color: var(--phosphor); }
-@media (max-width: 899px) {
-  .work__copy { justify-content: flex-start; padding-top: 92px; }
-  .work__copy > * { max-width: 100%; }
-  .work__now { position: absolute; left: var(--pad); right: var(--pad); bottom: 84px; margin: 0; }
-  .work__name { font-size: 30px; margin: 6px 0 4px; }
-  .work__file, .work__meta { font-size: 11px; }
-  .work__list { position: absolute; left: var(--pad); right: var(--pad); bottom: 34px; margin: 0; display: flex; gap: 6px; }
-  .work__list button { padding: 6px 8px; border: 1px solid rgba(61, 255, 110, .25); }
-  .work__list button::before, .work__list button.is-on::before { content: none; }
-  .work__list button em { display: none; }
-  .work__list button span { margin: 0; }
-  .work__list button.is-on { border-color: var(--phosphor); }
-  .work__hud { display: none; }
-}
-html.is-paged .work { height: 100svh; border-top: 0; }
-@media (prefers-reduced-motion: reduce) { .work__now.is-flick { animation: none; } }
-
-/* ---------- progetti personali: lo schedario in caratteri ---------- */
 .lab { padding-block: clamp(100px, 14vw, 180px); }
 .lab__grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 4vw, 64px); align-items: center; }
 .lab .section-head { display: block; margin-bottom: clamp(28px, 3vw, 44px); }
@@ -803,8 +764,8 @@ html.is-paged .work { height: 100svh; border-top: 0; }
 .lab__stage { position: relative; height: min(880px, max(620px, 92vh)); }
 .lab__stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px); }
 .lab__drawer { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 5px rgba(61, 255, 110, .35)); }
-.lab__tabs button { position: absolute; left: 0; top: 0; width: 0; height: 0; background: none; border: 0; padding: 0; color: transparent; font-size: 1px; cursor: pointer; z-index: 1; }
-.lab__tabs button:focus-visible { outline: 1px solid var(--phosphor); outline-offset: 2px; }
+.lab__tabs button, .lab__ctl { position: absolute; left: 0; top: 0; width: 0; height: 0; background: none; border: 0; padding: 0; color: transparent; font-size: 1px; cursor: pointer; z-index: 1; }
+.lab__tabs button:focus-visible, .lab__ctl:focus-visible { outline: 1px solid var(--phosphor); outline-offset: 2px; }
 @media (max-width: 899px) {
   .lab__grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .lab__copy { display: contents; }
