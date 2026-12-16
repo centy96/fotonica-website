@@ -1801,6 +1801,12 @@
     /* ---- una zona richiama i caratteri liberi più vicini, ciascuno verso un posto col suo stesso segno ---- */
     const claim = (u, R) => {
       const free = parts.filter((p) => p.s === 0 || p.s === 4);
+      const donors = [];
+      if (free.length < u.cells.length) {
+        // non bastano: si staccano dalle zone già scritte, prima le più lontane dal centro dello schermo
+        units.filter((v) => v !== u && v.state === 3 && v.ps.length).sort((a, b) => Math.abs(b.R.top + b.R.height / 2 - H / 2) - Math.abs(a.R.top + a.R.height / 2 - H / 2))
+          .forEach((v) => { if (free.length < u.cells.length) { donors.push(v); free.push(...v.ps); } });
+      }
       if (!free.length || !u.cells.length) return;
       const byG = new Map();
       free.forEach((p) => { let l = byG.get(p.g); if (!l) byG.set(p.g, (l = [])); l.push(p); });
@@ -1827,6 +1833,30 @@
         const a = (p.h2 - 0.5) * 2;
         p.vx += -(y - p.y) * 0.6 * a; p.vy += (x - p.x) * 0.6 * a;
       }
+      donors.forEach((v) => { v.ps = v.ps.filter((p) => p.s === 6); });
+    };
+    // via senza farsi vedere: tornano pulviscolo sparso nello schermo
+    const drop = (u) => {
+      u.ps.forEach((p) => { p.s = 0; p.u = null; p.c = null; p.x = p.h1 * W; p.y = 60 + p.h2 * (H - 80); p.vx = p.vy = 0; });
+      u.ps = [];
+    };
+    // la scomparsa: il testo vero si spegne e al suo posto restano i caratteri, che si sgretolano
+    // da un lato all'altro e cadono via, liberi per la prossima zona
+    const crumble = (u, dir, now) => {
+      const R = u.R, have = new Set(u.ps.map((p) => p.c));
+      const spare = parts.filter((p) => p.s === 0).sort((a, b) => (a.k % 3 === 0) - (b.k % 3 === 0));
+      for (const c of u.cells) {
+        if (have.has(c) || !spare.length) continue;
+        const p = spare.pop(); p.u = u; p.c = c; u.ps.push(p);
+      }
+      u.ps.forEach((p) => {
+        p.x = R.left + p.c.x; p.y = R.top + p.c.y; p.vx = p.vy = 0; p.s = 7;
+        p.ft = now + (p.c.x / Math.max(1, R.width)) * 320 + p.h1 * 160;
+        p.dir = dir;
+      });
+      u.el.classList.add('th-cut', 'th-hide');
+      u.ps = [];
+      u.state = 0;
     };
     const release = (u, toRope) => {
       u.ps.forEach((p) => {
@@ -1878,21 +1908,24 @@
         u.R = R;
         const near = R.bottom > -H * 0.5 && R.top < H * 1.5;
         if (!near) {
-          if (u.state === 1 || u.state === 2) { u.state = 3; u.el.classList.remove('th-hide'); release(u, true); }
-          if (u.state !== 0 && R.top > H) { u.state = 0; u.el.classList.add('th-hide'); }
+          if (u.state !== 0) { drop(u); u.state = 0; u.el.classList.add('th-hide'); }
           continue;
         }
         const base = u.stick ? u.stick.parentElement.getBoundingClientRect().top + sy + (R.top - u.stick.getBoundingClientRect().top) : R.top + sy;
         if (u.state === 0) {
-          if (ignited && head > base + Math.min(40, R.height * 0.25)) { u.state = 1; u.t0 = now; claim(u, R); }
+          if (ignited && head > base + Math.min(40, R.height * 0.25) && R.bottom > H * 0.2 && R.top < H * 0.88) { u.state = 1; u.t0 = now; claim(u, R); }
         } else if (u.state === 1) {
           const landed = u.ps.reduce((n, p) => n + (p.s === 3 ? 1 : 0), 0);
-          if (landed >= u.ps.length * 0.9 || now - u.t0 > 1800) { u.state = 2; u.t0 = now; u.el.classList.remove('th-hide'); }
+          if (landed >= u.ps.length * 0.9 || now - u.t0 > 1800) { u.state = 2; u.t0 = now; u.el.classList.remove('th-cut', 'th-hide'); }
         } else if (u.state === 2) {
-          if (now - u.t0 > 450) { u.state = 3; release(u, false); }
+          // il testo vero è acceso: i caratteri restano lì sotto, nascosti, pronti a sgretolarsi
+          if (now - u.t0 > 450) { u.state = 3; u.ps.forEach((p) => (p.s = p.s === 3 ? 6 : p.s)); u.ps = u.ps.filter((p) => p.s === 6); }
         }
-        // tornati su oltre la zona: si riarma, la prossima volta si ricompone
-        if (u.state !== 0 && R.top > H + 150) { if (u.ps.length) release(u, true); u.state = 0; u.el.classList.add('th-hide'); }
+        // esce dallo schermo, in alto o in basso: si sgretola negli stessi caratteri
+        if (u.state >= 1 && (R.bottom < H * 0.12 || R.top > H * 0.94)) {
+          if (u.state === 1) { release(u, false); u.state = 0; u.el.classList.add('th-hide'); }
+          else crumble(u, R.bottom < H * 0.12 ? -1 : 1, now);
+        }
       }
 
       /* la fisica: molle, smorzamento, inerzia. A passi piccoli, così non esplode */
@@ -1900,6 +1933,15 @@
       for (const p of parts) {
         let tx, ty, k, c;
         if (p.s === 5) continue;
+        if (p.s === 6 || p.s === 7) {
+          if (p.s === 6) { p.x = p.u.R.left + p.c.x; p.y = p.u.R.top + p.c.y; continue; }
+          if (now < p.ft) continue;
+          // si stacca: un sussulto, poi cade nel verso in cui la zona se ne va
+          p.s = 4; p.u = null; p.ft = now;
+          p.vx = (p.h1 - 0.5) * 160; p.vy = p.dir * (60 + p.h2 * 160) - 40;
+          p.c = null;
+          continue;
+        }
         if (p.s === 2 || p.s === 3) {
           tx = p.u.R.left + p.c.x; ty = p.u.R.top + p.c.y;
           if (p.u === F) { tx += Math.sin(t * 1.3 + p.h1 * 9) * 1.4; ty += Math.cos(t * 1.1 + p.h2 * 9) * 1.4; }
@@ -1937,6 +1979,8 @@
       /* i caratteri */
       for (const p of parts) {
         if (p.s === 5) continue;
+        if (p.s === 6) continue;
+        if (p.s === 7) { const w = clamp((p.ft - now) / 200, 0, 1); put(w < 0.5, 0.4 + 0.55 * (p.c ? p.c.v : 1), p.g, p.x + (w < 0.4 ? (p.h2 - 0.5) * 2 : 0), p.y); continue; }
         if (p.s === 3) put(p.c.v > 0.85, 0.35 + 0.65 * p.c.v, p.g, p.x, p.y);
         else if (p.s === 2) { const sp = Math.abs(p.vx) + Math.abs(p.vy); put(sp > 260, 0.6 + 0.4 * Math.min(1, sp / 400), p.g, p.x, p.y); }
         else if (p.s === 4) { const e = clamp((now - p.ft) / 450, 0, 1), dim = p.k % 3 === 0 ? 0.08 : 0; put(false, 0.4 + (dim - 0.4) * e, p.g, p.x, p.y); }

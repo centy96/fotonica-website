@@ -672,6 +672,7 @@ html.is-stepped .manifesto__text .w { transition-delay: calc(var(--i, 0) * 16ms)
 .thread { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 95; pointer-events: none; }
 .is-threaded .th-u { transition: opacity .45s ease, color .5s, text-shadow .5s; }
 .is-threaded .th-u.th-hide { opacity: 0 !important; }
+.is-threaded .th-u.th-cut { transition-duration: .18s; }
 .nav__pager { margin-right: 10px; color: var(--paper-faint); }
 .nav__pager:empty { display: none; }
 
