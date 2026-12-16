@@ -788,3 +788,28 @@ html.is-paged .manifesto .label { margin-bottom: 14px; }
 }
 html.is-paged .work { height: 100svh; border-top: 0; }
 @media (prefers-reduced-motion: reduce) { .work__now.is-flick { animation: none; } }
+
+/* ---------- progetti personali: lo schedario in caratteri ---------- */
+.lab { padding-block: clamp(100px, 14vw, 180px); }
+.lab__grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 4vw, 64px); align-items: center; }
+.lab .section-head { display: block; margin-bottom: clamp(28px, 3vw, 44px); }
+.lab .section-head .section-head__note { max-width: 440px; margin: 22px 0 0; text-align: left; }
+.lab__table { width: 100%; max-width: 440px; border-collapse: collapse; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.lab__table th, .lab__table td { border: 1px solid rgba(61, 255, 110, .35); padding: 9px 12px; text-align: left; font-weight: 400; }
+.lab__table th { width: 32%; color: var(--paper-faint); }
+.lab__table td { color: var(--phosphor); text-shadow: 0 0 8px rgba(61, 255, 110, .5); }
+.lab__table.is-flick, .lab__desc.is-flick { animation: work-flick .5s steps(4) both; }
+.lab__desc { max-width: 440px; margin: 22px 0 0; font-size: 11px; line-height: 1.75; text-transform: uppercase; letter-spacing: .08em; text-align: justify; color: var(--paper); }
+.lab__stage { position: relative; height: min(880px, max(620px, 92vh)); }
+.lab__stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px); }
+.lab__drawer { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 5px rgba(61, 255, 110, .35)); }
+.lab__tabs button { position: absolute; left: 0; top: 0; width: 0; height: 0; background: none; border: 0; padding: 0; color: transparent; font-size: 1px; cursor: pointer; z-index: 1; }
+.lab__tabs button:focus-visible { outline: 1px solid var(--phosphor); outline-offset: 2px; }
+@media (max-width: 899px) {
+  .lab__grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lab__copy { display: contents; }
+  .lab .section-head { order: 0; margin-bottom: 18px; }
+  .lab__stage { order: 1; height: min(720px, max(600px, 86svh)); margin-inline: calc(var(--pad) * -0.5); }
+  .lab__table { order: 2; margin-top: 18px; max-width: none; }
+  .lab__desc { order: 3; max-width: none; }
+}

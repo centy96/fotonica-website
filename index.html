@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=VT323&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261212w">
+  <link rel="stylesheet" href="css/style.css?v=20261216c">
 </head>
 <body>
 
@@ -70,10 +70,11 @@
     <nav class="nav__links" id="navLinks" aria-label="Principale">
       <a href="#servizi"><span class="mono">01</span> Servizi</a>
       <a href="#lavori"><span class="mono">02</span> Lavori</a>
-      <a href="#metodo"><span class="mono">03</span> Metodo</a>
-      <a href="#origine"><span class="mono">04</span> Origine</a>
-      <a href="#fondatore"><span class="mono">05</span> Fondatore</a>
-      <a href="#contatti"><span class="mono">06</span> Contatti</a>
+      <a href="#personali"><span class="mono">03</span> Personali</a>
+      <a href="#metodo"><span class="mono">04</span> Metodo</a>
+      <a href="#origine"><span class="mono">05</span> Origine</a>
+      <a href="#fondatore"><span class="mono">06</span> Fondatore</a>
+      <a href="#contatti"><span class="mono">07</span> Contatti</a>
     </nav>
     <div class="nav__status mono" aria-hidden="true"><span class="nav__pager" id="pager"></span><i class="led"></i> <span id="clock">--:--:--</span></div>
     <button class="nav__toggle" id="navToggle" aria-expanded="false" aria-controls="navLinks">
@@ -226,10 +227,39 @@
       </div>
     </section>
 
+    <!-- PROGETTI PERSONALI: uno schedario in caratteri (contenuti segnaposto: sostituire con i progetti reali) -->
+    <section class="lab wrap" id="personali">
+      <div class="lab__grid">
+        <div class="lab__copy">
+          <header class="section-head">
+            <p class="label mono">[ 03 ] Progetti personali</p>
+            <h2 class="h2">Dal <em>cassetto.</em></h2>
+            <p class="section-head__note">Quello che accendiamo quando nessuno ce lo chiede. Tira fuori una scheda.</p>
+          </header>
+          <table class="lab__table mono" aria-live="polite">
+            <tr><th scope="row">scheda</th><td id="labName">font_sud</td></tr>
+            <tr><th scope="row">anno</th><td id="labYear">2025</td></tr>
+            <tr><th scope="row">tipo</th><td id="labType">tipografia</td></tr>
+            <tr><th scope="row">stato</th><td id="labState">in corso</td></tr>
+          </table>
+          <p class="lab__desc mono" id="labDesc">Un carattere tipografico disegnato sulle insegne dipinte a mano dei paesi calabresi.</p>
+        </div>
+        <div class="lab__stage">
+          <canvas class="lab__drawer" id="labDrawer" aria-hidden="true"></canvas>
+          <div class="lab__tabs" id="labTabs" role="group" aria-label="Schede del cassetto">
+            <button type="button" data-name="font_sud" data-title="FONT SUD" data-sub="TIPI DAL SUD" data-year="2025" data-type="tipografia" data-cat="0" data-state="in corso" data-steps="2" data-art="type" data-desc="Un carattere tipografico disegnato sulle insegne dipinte a mano dei paesi calabresi.">FONT SUD</button>
+            <button type="button" data-name="radio_faro" data-title="RADIO FARO" data-sub="ONDE DI NOTTE" data-year="2024" data-type="musica" data-cat="1" data-state="in onda" data-steps="4" data-art="radio" data-desc="Una radio notturna in streaming: musica, voci e rumore di fondo dal Mediterraneo.">RADIO FARO</button>
+            <button type="button" data-name="zine_404" data-title="ZINE 404" data-sub="PAGINE PERSE" data-year="2023" data-type="editoria" data-cat="2" data-state="esaurita" data-steps="4" data-art="zine" data-desc="Una fanzine in risografia sui siti che non esistono più. Cento copie, numerate a mano.">ZINE 404</button>
+            <button type="button" data-name="crt_camera" data-title="CRT CAMERA" data-sub="SCATTI IN CARATTERI" data-year="2025" data-type="codice" data-cat="3" data-state="beta" data-steps="3" data-art="lens" data-desc="Una fotocamera nel browser che scatta in caratteri ASCII e stampa su carta termica.">CRT CAMERA</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- METODO -->
     <section class="method wrap" id="metodo">
       <header class="section-head">
-        <p class="label mono">[ 03 ] Metodo</p>
+        <p class="label mono">[ 04 ] Metodo</p>
         <h2 class="h2">Come <em>accendiamo</em> un progetto</h2>
       </header>
 
@@ -249,7 +279,7 @@
       <div class="origin__sticky">
         <canvas class="origin__map" id="globe" aria-hidden="true"></canvas>
         <div class="origin__copy wrap">
-          <p class="label mono">[ 04 ] Da dove trasmettiamo</p>
+          <p class="label mono">[ 05 ] Da dove trasmettiamo</p>
           <h2 class="h2 origin__title">
             <span class="o-line">Dalla <em>Calabria</em></span>
             <span class="o-line o-line--b">al <em>mondo.</em></span>
@@ -270,7 +300,7 @@
       <div class="man__sticky">
         <canvas class="man__screen" id="manScreen" role="img" aria-label="Ritratto di Michele Centi, fondatore di Fotonica, composto da caratteri ASCII che emergono da righe di codice"></canvas>
         <div class="man__copy wrap">
-          <p class="label mono">[ 05 ] Fondatore</p>
+          <p class="label mono">[ 06 ] Fondatore</p>
           <h2 class="h2 man__title"><span>The man</span> <span>behind the</span> <span><em>machine.</em></span></h2>
           <p class="man__text">Dietro le particelle, i circuiti e le righe di codice c'è una persona che ascolta il tuo marchio prima di accenderlo.</p>
           <p class="man__who mono" id="manWho">&gt; whoami<br><b>michele centi</b> · fondatore di fotonica</p>
@@ -286,7 +316,7 @@
     <!-- CONTATTI -->
     <section class="contact wrap" id="contatti">
       <div class="contact__intro">
-        <p class="label mono">[ 06 ] Contatti</p>
+        <p class="label mono">[ 07 ] Contatti</p>
         <h2 class="h2">Accendiamo<br>qualcosa <em>insieme?</em></h2>
         <a class="contact__mail" href="mailto:ciao@fotonica.it">ciao@fotonica.it</a>
         <p class="contact__coords mono">base: Calabria, Italia<br>raggio d'azione: ovunque</p>
@@ -333,6 +363,6 @@
   <div class="cursor" id="cursor" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
-  <script src="js/main.js?v=20261212w" defer></script>
+  <script src="js/main.js?v=20261216c" defer></script>
 </body>
 </html>

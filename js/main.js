@@ -367,6 +367,332 @@
     whenVisible($('#servizi'), (v) => { if (v && !on) { on = true; loop(); } else if (!v) on = false; });
   }
 
+  /* ---------- progetti personali: lo schedario, in caratteri ----------
+     dietro le schede divisorie delle categorie, al centro la scheda tirata fuori, davanti le linguette dei progetti
+     e il frontale col maniglione. Scelta una linguetta, la scheda scende nel cassetto e sale la nuova, decodificandosi. */
+  (() => {
+    const sec = $('#personali'), canvas = $('#labDrawer'), tabsEl = $('#labTabs');
+    if (!sec || !canvas || !tabsEl) return;
+    const ctx = canvas.getContext('2d');
+    const btns = $$('button', tabsEl);
+    const P = btns.map((b) => ({ ...b.dataset }));
+    const CATS = ['TIPOGRAFIA', 'MUSICA', 'EDITORIA', 'CODICE', 'FOTOGRAFIA', 'OGGETTI'];
+    const STEPS = ['IDEA', 'BOZZA', 'PROVA', 'LANCIO'];
+    const SCR = '!<>-_\\/[]{}=+*^?#01$%&', RAMP = ' .:-=+*#%@';
+    const COL = ['rgba(61,255,110,.3)', 'rgba(61,255,110,.66)', '#3dff6e', '#eaffef'];
+    const hs = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+    const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
+    let W = 0, H = 0, dpr = 1, fs = 12, cw = 7, chh = 14, cols = 0, rows = 0, ox = 0;
+    let B = [], L = null, IV = null, G = null;
+    let sel = 0, want = 0, phase = reduce ? 'idle' : 'hidden', t0 = 0, dec0 = -1e9, off = 0, downFrom = 0;
+    let hover = -1, running = false, lastKey = '', scram = false, dp = 9, tick = 0;
+
+    /* ---- la griglia di caratteri: chi disegna dopo copre chi sta dietro ---- */
+    const put = (c, r, chr, lv = 1, inv = 0) => {
+      if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+      if (scram && chr !== ' ' && hs(c, r) * 0.75 + 0.25 * clamp((r - G.t) / 26, 0, 1) > dp) chr = SCR[Math.floor(hs(c + tick, r) * SCR.length)];
+      const i = r * cols + c; B[i] = chr; L[i] = lv; IV[i] = inv;
+    };
+    const text = (c, r, s, lv = 1, inv = 0) => { for (let k = 0; k < s.length; k++) put(c + k, r, s[k], lv, inv); };
+    const hl = (c0, c1, r, chr, lv = 1, inv = 0) => { for (let c = c0; c <= c1; c++) put(c, r, chr, lv, inv); };
+    const vl = (c, r0, r1, chr, lv = 1) => { for (let r = r0; r <= r1; r++) put(c, r, chr, lv); };
+    const erase = (c0, r0, c1, r1) => {
+      for (let r = Math.max(0, r0); r <= Math.min(rows - 1, r1); r++) for (let c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) { const i = r * cols + c; B[i] = ' '; L[i] = 0; IV[i] = 0; }
+    };
+    const box = (a, t, b, btm, lv = 1) => {
+      hl(a + 1, b - 1, t, '-', lv); put(a, t, '+', lv); put(b, t, '+', lv);
+      vl(a, t + 1, btm - 1, '|', lv); vl(b, t + 1, btm - 1, '|', lv);
+      if (btm < rows) { hl(a + 1, b - 1, btm, '-', lv); put(a, btm, '+', lv); put(b, btm, '+', lv); }
+    };
+    const fit = (s, n) => (s.length > n ? s.slice(0, Math.max(0, n)) : s);
+    // titolo giustificato: la prima parola a sinistra, l'ultima a destra
+    const justify = (c0, c1, r, s, lv, inv) => {
+      const w = s.split(' '), n = c1 - c0 + 1;
+      if (w.length < 2) { text(c0, r, fit(s, n), lv, inv); return; }
+      const rest = w.slice(1).join(' ');
+      text(c0, r, fit(w[0], n), lv, inv); text(Math.max(c0 + w[0].length + 1, c1 - rest.length + 1), r, fit(rest, n - w[0].length - 1), lv, inv);
+    };
+    const spaced = (s, n) => { const t = s.split('').join(' '); return t.length <= n ? t : fit(s, n); };
+
+    /* ---- le illustrazioni delle schede: disegnate in piccolo, poi lette come luce ---- */
+    const art = document.createElement('canvas'), ag = art.getContext('2d', { willReadFrequently: true });
+    const ARTS = {
+      type: (g, w, h) => {
+        g.globalAlpha = 0.5;
+        [0.2, 0.47, 0.86].forEach((y) => g.fillRect(0, h * y, w, Math.max(1, h * 0.022)));
+        g.globalAlpha = 1; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+        g.font = `italic 700 ${h * 0.95}px Georgia, "Times New Roman", serif`; g.fillText('S', w * 0.33, h * 0.86);
+        g.font = `700 ${h * 0.58}px Georgia, "Times New Roman", serif`; g.fillText('a', w * 0.74, h * 0.86);
+      },
+      radio: (g, w, h, t) => {
+        const cx = w / 2, cy = h * 0.32, lw = Math.max(1.5, h * 0.035);
+        g.lineWidth = lw;
+        g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx - w * 0.14, h); g.moveTo(cx, cy); g.lineTo(cx + w * 0.14, h);
+        for (let k = 1; k < 4; k++) { const y = cy + (h - cy) * (k / 4), d = w * 0.14 * (k / 4); g.moveTo(cx - d, y); g.lineTo(cx + d, y); }
+        g.stroke();
+        g.beginPath(); g.arc(cx, cy, lw * 1.8, 0, Math.PI * 2); g.fill();
+        for (let k = 0; k < 4; k++) {
+          const f = (t * 0.35 + k / 4) % 1, r = (0.12 + 0.88 * f) * Math.min(w * 0.5, h * 0.75);
+          g.globalAlpha = 1 - f;
+          g.beginPath(); g.arc(cx, cy, r, -0.55, 0.55); g.stroke();
+          g.beginPath(); g.arc(cx, cy, r, Math.PI - 0.55, Math.PI + 0.55); g.stroke();
+        }
+        g.globalAlpha = 1;
+      },
+      zine: (g, w, h, t) => {
+        const pw = w * 0.56, ph = h * 0.84, lw = Math.max(1.5, h * 0.03);
+        g.lineWidth = lw;
+        for (let k = 2; k >= 0; k--) {
+          const x = w * 0.18 + k * w * 0.07, y = h * 0.06 + k * h * 0.035 + (k === 0 ? Math.sin(t * 2) * h * 0.012 : 0);
+          g.fillStyle = '#000'; g.fillRect(x, y, pw, ph);
+          g.globalAlpha = k ? 0.55 : 1; g.fillStyle = g.strokeStyle = '#fff'; g.strokeRect(x, y, pw, ph); g.globalAlpha = 1;
+          if (!k) {
+            g.font = `700 ${ph * 0.3}px "Geist Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+            g.fillText('404', x + pw / 2, y + ph * 0.25);
+            const s = pw / 9;
+            for (let yy = y + ph * 0.5; yy < y + ph - s * 0.4; yy += s) for (let xx = x + s * 0.7; xx < x + pw - s * 0.4; xx += s) {
+              const rr = s * 0.48 * clamp((yy - (y + ph * 0.45)) / (ph * 0.55), 0.15, 1);
+              g.beginPath(); g.arc(xx, yy, rr, 0, Math.PI * 2); g.fill();
+            }
+          }
+        }
+      },
+      lens: (g, w, h, t) => {
+        const cx = w / 2, cy = h / 2, R = Math.min(w, h) * 0.47, lw = Math.max(1.5, h * 0.03);
+        g.lineWidth = lw;
+        g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.arc(cx, cy, R * 0.8, 0, Math.PI * 2); g.fill();
+        // il diaframma: sei lamelle che respirano
+        const a0 = t * 0.5, rr = R * (0.36 + 0.12 * Math.sin(t * 1.3));
+        g.fillStyle = '#000'; g.beginPath();
+        for (let k = 0; k < 6; k++) { const a = a0 + (k / 6) * Math.PI * 2; g[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+        g.closePath(); g.fill();
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(cx - rr * 0.35, cy - rr * 0.35, rr * 0.16, 0, Math.PI * 2); g.fill();
+      }
+    };
+    const drawArt = (kind, c0, r0, nc, nr, t) => {
+      if (nc < 4 || nr < 3 || !ARTS[kind]) return;
+      const SX = 4, SY = 8, w = nc * cw, h = nr * chh;
+      art.width = nc * SX; art.height = nr * SY;
+      ag.setTransform(1, 0, 0, 1, 0, 0); ag.fillStyle = '#000'; ag.fillRect(0, 0, art.width, art.height);
+      ag.setTransform(SX / cw, 0, 0, SY / chh, 0, 0);
+      ag.fillStyle = ag.strokeStyle = '#fff'; ag.globalAlpha = 1;
+      ARTS[kind](ag, w, h, t);
+      const d = ag.getImageData(0, 0, art.width, art.height).data;
+      for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
+        let s = 0;
+        for (let yy = 0; yy < SY; yy += 2) for (let xx = 0; xx < SX; xx++) s += d[((r * SY + yy) * art.width + c * SX + xx) * 4];
+        const v = s / ((SY / 2) * SX * 255);
+        if (v < 0.07) continue;
+        put(c0 + c, r0 + r, RAMP[Math.min(9, 1 + Math.floor(v * 9))], v > 0.75 ? 3 : v > 0.4 ? 2 : 1);
+      }
+    };
+
+    /* ---- i pezzi dello schedario ---- */
+    // una scheda divisoria: bordo con la linguetta, fianchi giù fino al frontale. mode: 1 scelta (in negativo), 2 sotto il mouse
+    const divider = (y, left, right, a, b, label, lv, mode = 0) => {
+      erase(left, y + 1, right, G.yd);
+      erase(a + 1, y - 1, b - 1, y);
+      hl(left + 1, right - 1, y, '_', 0);
+      vl(left, y + 1, G.yd, '|', 0); vl(right, y + 1, G.yd, '|', 0);
+      hl(a + 1, b - 1, y - 1, '_', mode ? 2 : lv);
+      put(a, y, '/', mode ? 2 : lv); put(b, y, '\\', mode ? 2 : lv);
+      const lab = mode === 2 ? `>${label}<` : label, s = Math.floor((b - a - 1 - lab.length) / 2);
+      if (mode === 1) hl(a + 1, b - 1, y, ' ', 3, 1);
+      text(a + 1 + Math.max(0, s), y, fit(lab, b - a - 1), mode ? 3 : lv, mode === 1 ? 1 : 0);
+    };
+    const tabAt = (k, tw) => { const a = k % 2 ? Math.round(cols / 2) - 1 : Math.round(cols / 2) - tw + 2; return [a, a + tw]; };
+
+    const card = (t, now) => {
+      const { cl, cr, yd } = G, pj = P[sel];
+      erase(cl, t + 1, cr, yd);
+      hl(cl + 1, cr - 1, t, '-', 1); put(cl, t, '.', 1); put(cr, t, '.', 1);
+      vl(cl, t + 1, yd, '|', 1); vl(cr, t + 1, yd, '|', 1);
+      // la linguetta della scheda, in negativo, col suo numero
+      const a = cl + 3, b = a + 10;
+      hl(a + 2, b - 2, t - 2, '_', 2);
+      put(a + 1, t - 1, '/', 2); put(b - 1, t - 1, '\\', 2); hl(a + 2, b - 2, t - 1, ' ', 3, 1);
+      put(a, t, '/', 2); put(b, t, '\\', 2); hl(a + 1, b - 1, t, ' ', 3, 1);
+      text(a + 3, t - 1, `_0${sel + 1}_`, 3, 1);
+      // il foglio e la cornice puntinata
+      const sl = cl + 2, sr = cr - 2, st = t + 2;
+      hl(sl + 1, sr - 1, st, '-', 0); put(sl, st, '+', 0); put(sr, st, '+', 0);
+      vl(sl, st + 1, yd, '|', 0); vl(sr, st + 1, yd, '|', 0);
+      const dl = sl + 2, dr = sr - 2, dt = st + 1;
+      hl(dl, dr, dt, '.', 0); vl(dl, dt + 1, yd, ':', 0); vl(dr, dt + 1, yd, ':', 0);
+      const c0 = dl + 2, c1 = dr - 2, r0 = dt + 2, w = c1 - c0 + 1;
+      scram = true;
+      // intestazione: nome in negativo, sottotitolo spaziato, riquadro immagine con la X
+      const xw = Math.max(9, Math.round(w * 0.28)), tw = w - xw - 2;
+      hl(c0, c0 + tw - 1, r0, ' ', 3, 1);
+      justify(c0 + 1, c0 + tw - 2, r0, pj.title, 3, 1);
+      const sp = spaced(pj.sub, tw - 2);
+      put(c0, r0 + 1, '|', 2); put(c0 + tw - 1, r0 + 1, '|', 2); text(c0 + 1 + Math.floor((tw - 2 - sp.length) / 2), r0 + 1, sp, 2);
+      hl(c0 + 1, c0 + tw - 2, r0 + 2, '-', 1); put(c0, r0 + 2, '+', 1); put(c0 + tw - 1, r0 + 2, '+', 1);
+      text(c0, r0 + 3, fit(`N.0${sel + 1} / ${pj.year} / ${pj.name}`, tw), 0);
+      const xa = c0 + tw + 2, xb = c1;
+      box(xa, r0, xb, r0 + 4, 1);
+      // le due diagonali, basse e larghe: ogni colonna sceglie il segno alla sua altezza
+      const iw = xb - xa - 1;
+      for (let k = 0; k < iw; k++) {
+        const y = ((k + 0.5) / iw) * 3, row = Math.min(2, Math.floor(y)), f = y - row, g = f < 0.34 ? "'" : f < 0.67 ? '-' : '.';
+        put(xa + 1 + k, r0 + 1 + row, g, 1);
+        put(xb - 1 - k, r0 + 1 + row, g, 1);
+      }
+      for (let c = c0; c <= c1; c++) put(c, r0 + 5, '.', 0);
+      // sotto: lo schema a sinistra, i dati a destra
+      const bw = Math.round(w * 0.44), ra = c0 + bw + 3;
+      text(c0, r0 + 6, 'SCHEMA', 0); text(ra, r0 + 6, 'SCHEDA', 0);
+      box(c0, r0 + 7, c0 + bw, yd + 2, 1);
+      const nr = clamp(G.yf - 2 - (r0 + 8), 3, 11);
+      drawArt(pj.art, c0 + 1, r0 + 8, bw - 1, nr, now / 1000);
+      for (let r = r0 + 7; r <= r0 + 10; r++) hl(ra, c1, r, ' ', 3, 1);
+      text(ra + 1, r0 + 8, fit(pj.type.toUpperCase(), c1 - ra - 1), 3, 1);
+      text(ra + 1, r0 + 9, fit(`${pj.state.toUpperCase()} / ${pj.year}`, c1 - ra - 1), 3, 1);
+      text(ra, r0 + 12, 'AVANZAMENTO', 0);
+      box(ra, r0 + 13, c1, r0 + 15, 1);
+      const n = +pj.steps, blink = Math.floor(now / 500) % 2;
+      const dot = (k) => (k < n - 1 || (k === n - 1 && !blink) ? '@' : 'o');
+      let line = STEPS.map((s, k) => `${dot(k)} ${s}`).join('  ');
+      if (line.length > c1 - ra - 3) line = STEPS.map((s, k) => dot(k)).join('--') + ` ${n}/4`;
+      text(ra + 2, r0 + 14, fit(line, c1 - ra - 3), 2);
+      text(ra, r0 + 17, fit(`RIF. FTN-0${sel + 1}-${pj.year.slice(2)}`, c1 - ra + 1), 0);
+      scram = false;
+    };
+
+    const front = () => {
+      const { x0, x1, yd, hh } = G, L0 = x0 - 2, R0 = x1 + 2;
+      erase(L0, yd, R0, rows - 1);
+      hl(L0 + 1, R0 - 1, yd, '_', 1);
+      put(L0, yd + 1, '|', 1); put(R0, yd + 1, '|', 1); hl(L0 + 1, R0 - 1, yd + 1, '_', 1);
+      for (let i = 0; i < hh; i++) {
+        const r = yd + 2 + i, l = L0 + 1 + i, rr = R0 - 1 - i;
+        put(l, r, '\\', 1); put(rr, r, '/', 1);
+        if (i === hh - 1) hl(l + 1, rr - 1, r, '_', 1);
+      }
+      // il maniglione: tre barre impilate
+      const hw = clamp(Math.round((R0 - L0) * 0.2) | 1, 11, 21), hr = yd + 2 + Math.floor(hh * 0.38), hc = Math.round((L0 + R0) / 2 - hw / 2);
+      text(hc, hr, `.${'-'.repeat(hw - 2)}.`, 2);
+      text(hc, hr + 1, `(${'_'.repeat(hw - 2)})`, 2);
+      text(hc + 1, hr + 2, `(${'_'.repeat(hw - 4)})`, 2);
+      text(hc + 2, hr + 3, `(${'_'.repeat(hw - 6)})`, 2);
+    };
+
+    /* ---- misure ---- */
+    const setup = () => {
+      const rc = canvas.getBoundingClientRect();
+      if (rc.width < 60 || rc.height < 60) return;
+      W = rc.width; H = rc.height; dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      fs = W >= 700 ? 11 : 10;
+      ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; chh = Math.round(fs * 1.2);
+      cols = Math.floor(W / cw); rows = Math.floor(H / chh); ox = (W - cols * cw) / 2;
+      B = new Array(cols * rows).fill(' '); L = new Uint8Array(cols * rows); IV = new Uint8Array(cols * rows);
+      const NB = cols < 70 ? 4 : 6, hh = clamp(Math.round(rows * 0.16), 7, 10);
+      const x0 = 3, x1 = cols - 4, yd = rows - 2 - hh, yf = yd - 8;
+      const tw = clamp(Math.round(cols * 0.24), 14, 22);
+      G = { NB, hh, x0, x1, yd, yf, tw, t: 2 + (NB - 1) * 2 + 3, cl: x0 + 1, cr: x1 - 1 };
+      // le linguette vere (bottoni) sopra quelle disegnate
+      btns.forEach((b, k) => {
+        const [a, bb] = tabAt(k, tw), y = yf + k * 2;
+        Object.assign(b.style, { left: ox + a * cw + 'px', top: (y - 1) * chh + 'px', width: (bb - a + 1) * cw + 'px', height: 2 * chh + 'px' });
+      });
+      lastKey = '';
+    };
+
+    const fill = () => {
+      const pj = P[sel];
+      $('#labName').textContent = pj.name; $('#labYear').textContent = pj.year;
+      $('#labType').textContent = pj.type; $('#labState').textContent = pj.state;
+      $('#labDesc').textContent = pj.desc;
+      ['.lab__table', '#labDesc'].forEach((s) => { const el = $(s); el.classList.toggle('is-flick', false); void el.offsetWidth; el.classList.toggle('is-flick', true); });
+      btns.forEach((b, k) => b.setAttribute('aria-pressed', k === sel ? 'true' : 'false'));
+    };
+    const choose = (k) => {
+      want = k;
+      if (reduce) { sel = k; fill(); draw(); return; }
+      if (k === sel && phase !== 'down') return;
+      if (phase !== 'down') { downFrom = off; phase = 'down'; t0 = performance.now(); }
+      if (!running) requestAnimationFrame(draw);
+    };
+    btns.forEach((b, k) => {
+      b.addEventListener('click', () => choose(k));
+      b.addEventListener('mouseenter', () => { hover = k; if (!running) draw(); });
+      b.addEventListener('mouseleave', () => { if (hover === k) hover = -1; if (!running) draw(); });
+      b.addEventListener('focus', () => { hover = k; });
+      b.addEventListener('blur', () => { if (hover === k) hover = -1; });
+    });
+
+    const draw = (now) => {
+      now = now || performance.now();
+      if (!G) { if (running) requestAnimationFrame(draw); return; }
+      const low = G.yf + 3 - G.t;
+      if (phase === 'hidden') off = low;
+      else if (phase === 'down') {
+        const k = clamp((now - t0) / 300, 0, 1);
+        off = Math.round(downFrom + (low - downFrom) * k * k);
+        if (k >= 1) { sel = want; fill(); phase = 'up'; t0 = now; dec0 = now; }
+      } else if (phase === 'up') {
+        const k = clamp((now - t0) / 620, 0, 1);
+        off = Math.round(low * Math.pow(1 - k, 3));
+        if (k >= 1) phase = 'idle';
+      } else off = 0;
+      dp = reduce ? 9 : (now - dec0) / 850;
+      const busy = phase === 'down' || phase === 'up' || dp < 1.1;
+      tick = Math.floor(now / 70);
+      const key = `${off}|${busy ? Math.floor(now / 40) : Math.floor(now / 140)}|${hover}|${sel}|${W}x${H}`;
+      if (key !== lastKey) {
+        lastKey = key;
+        B.fill(' '); L.fill(0); IV.fill(0);
+        const pj = P[sel];
+        for (let k = 0; k < G.NB; k++) {
+          const y = 2 + k * 2, ins = G.NB - 1 - k, [a, b] = tabAt(k, G.tw), on = +pj.cat === k;
+          divider(y, G.x0 + 2 + ins, G.x1 - 2 - ins, a, b, CATS[k], on ? 3 : 0);
+        }
+        card(G.t + off, now);
+        for (let k = 0; k < P.length; k++) {
+          const [a, b] = tabAt(k, G.tw);
+          divider(G.yf + k * 2, G.x0, G.x1, a, b, P[k].title, 1, k === sel && phase !== 'down' ? 1 : k === hover ? 2 : 0);
+        }
+        front();
+        render();
+      }
+      if (running && !reduce) requestAnimationFrame(draw);
+    };
+
+    const render = () => {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      ctx.font = FONT(); ctx.textBaseline = 'top';
+      // il negativo: blocchi pieni di luce, i caratteri scavati dentro
+      ctx.fillStyle = '#3dff6e'; ctx.globalAlpha = 0.92;
+      for (let r = 0; r < rows; r++) {
+        let c = 0;
+        while (c < cols) {
+          if (!IV[r * cols + c]) { c++; continue; }
+          const s = c; while (c < cols && IV[r * cols + c]) c++;
+          ctx.fillRect(ox + s * cw, r * chh, (c - s) * cw + 0.5, chh + 0.5);
+        }
+      }
+      ctx.globalAlpha = 1;
+      for (let lv = 0; lv < 4; lv++) {
+        ctx.fillStyle = COL[lv];
+        for (let i = 0; i < B.length; i++) if (L[i] === lv && !IV[i] && B[i] !== ' ') ctx.fillText(B[i], ox + (i % cols) * cw, Math.floor(i / cols) * chh + 1);
+      }
+      ctx.fillStyle = '#010402';
+      for (let i = 0; i < B.length; i++) if (IV[i] && B[i] !== ' ') ctx.fillText(B[i], ox + (i % cols) * cw, Math.floor(i / cols) * chh + 1);
+    };
+
+    setup(); fill(); draw();
+    document.fonts && document.fonts.load(FONT()).then(() => { setup(); draw(); });
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { setup(); draw(); }, 150); });
+    if (reduce) return;
+    whenVisible(sec, (v) => {
+      if (v && !running) { running = true; requestAnimationFrame(draw); } else if (!v) running = false;
+    }, '20% 0px 20% 0px');
+    // la prima volta che lo schedario entra in vista, la scheda sale dal cassetto
+    whenVisible(canvas, (v) => { if (v && phase === 'hidden') { phase = 'up'; t0 = performance.now(); dec0 = t0; } }, '0px 0px -25% 0px');
+  })();
+
   /* ---------- metodo: un circuito stampato, in caratteri ----------
      alimentazione → quattro chip collegati da piste e componenti; a ogni ingresso la corrente li accende uno dopo l'altro. */
   (() => {
@@ -1390,8 +1716,8 @@
     const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
 
     /* ---- le zone da comporre: i pezzi di ogni sezione, uno per uno ---- */
-    const GROUPS = '.section-head, .spectrum__list, .contact__intro, .footer__row, .work__stage, .work__copy, .origin__sticky, .origin__copy, .man__sticky, .man__copy';
-    const NOPE = 'canvas, svg, script, .route, .origin__progress, .origin__hud, .man__hud, .work__hud, [hidden]';
+    const GROUPS = '.lab__grid, .lab__copy, .section-head, .spectrum__list, .contact__intro, .footer__row, .work__stage, .work__copy, .origin__sticky, .origin__copy, .man__sticky, .man__copy';
+    const NOPE = 'canvas, svg, script, .route, .lab__stage, .origin__progress, .origin__hud, .man__hud, .work__hud, [hidden]';
     const units = [];
     const add = (el, inline = false) => units.push({ el, inline, cells: null, stick: el.closest('.origin__sticky, .man__sticky'), shown: -1 });
     const walk = (el) => {
