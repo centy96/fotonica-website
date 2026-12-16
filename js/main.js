@@ -21,49 +21,27 @@
     io.observe(el);
   };
 
-  /* ---------- avvio ---------- */
-  const boot = $('#boot');
+  /* ---------- avvio: schermo nero e un bottone; cliccato, esplode in caratteri che formano la f ---------- */
   const ready = () => requestAnimationFrame(() => {
     body.classList.add('is-ready');
     setTimeout(() => body.classList.add('is-revealed'), 1500); // libera il bagliore del titolo
   });
-  if (reduce || sessionStorage.getItem('fotonica-boot')) {
-    boot.hidden = true;
-    ready();
-  } else {
-    sessionStorage.setItem('fotonica-boot', '1');
-    body.classList.add('is-booting');
-    const now = new Date();
-    const hm = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'Europe/Rome' });
-    const dm = new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Europe/Rome' });
-    $('#bootStamp').textContent = `${hm.format(now)} | ${dm.format(now).replace('.', '')}`;
-    $('#bootYear').textContent = '#' + now.getFullYear();
-    const tube = $('#tube'), out = $('#bootText'), load = $('#bootLoad'), fill = $('#bootBar');
-    const msg = 'Nuova luce in arrivo...';
-    const STEPS = [8, 8, 17, 25, 25, 42, 58, 66, 66, 83, 92, 100]; // avanzamento a blocchi, irregolare
-    let done = false, timer;
-    const finish = () => {
-      if (done) return;
-      done = true; clearTimeout(timer);
-      boot.classList.add('is-done');
-      body.classList.remove('is-booting');
+  const gate = $('#gate');
+  if (THREAD && gate) {
+    document.documentElement.classList.add('is-gated');
+    const btn = $('#gateBtn');
+    btn.focus({ preventScroll: true });
+    btn.addEventListener('click', () => {
+      const r = btn.getBoundingClientRect();
+      dispatchEvent(new CustomEvent('fotonica:ignite', { detail: { x: r.left + r.width / 2, y: r.top + r.height / 2 } }));
+      gate.classList.add('is-open');
+      document.documentElement.classList.remove('is-gated');
       ready();
-      setTimeout(() => (boot.hidden = true), 600);
-    };
-    const powerOff = () => { tube.classList.add('is-off'); timer = setTimeout(finish, 520); };
-    const bar = (k) => {
-      if (k >= STEPS.length) { timer = setTimeout(powerOff, 380); return; }
-      fill.style.width = STEPS[k] + '%';
-      timer = setTimeout(() => bar(k + 1), 95 + Math.random() * 90);
-    };
-    const type = (i) => {
-      out.textContent = msg.slice(0, i);
-      if (i < msg.length) timer = setTimeout(() => type(i + 1), msg[i] === ' ' ? 90 : 48 + Math.random() * 30);
-      else timer = setTimeout(() => { load.classList.add('is-on'); timer = setTimeout(() => bar(0), 250); }, 260);
-    };
-    timer = setTimeout(() => type(1), 350);
-    boot.addEventListener('click', finish);
-    addEventListener('keydown', finish, { once: true });
+      setTimeout(() => (gate.hidden = true), 1100);
+    }, { once: true });
+  } else {
+    if (gate) gate.hidden = true;
+    ready();
   }
 
   /* ---------- orologio (ora italiana) ---------- */
@@ -145,6 +123,7 @@
   /* ---------- hero: la f fatta di particelle, in ciclo ----------
      disco di accrescimento → sfera che respira → la f a punti → si dissolve → di nuovo. */
   (() => {
+    if (THREAD) return;                                  // la f la compone lo sciame di caratteri
     const cv = document.createElement('canvas');
     cv.className = 'hero__dust'; cv.setAttribute('aria-hidden', 'true');
     hero.prepend(cv);
@@ -393,13 +372,13 @@
     const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
     let W = 0, H = 0, dpr = 1, fs = 12, cw = 7, chh = 14, cols = 0, rows = 0, ox = 0;
     let B = [], L = null, IV = null, G = null;
-    let sel = 0, want = 0, phase = reduce ? 'idle' : 'hidden', t0 = 0, dec0 = -1e9, off = 0, downFrom = 0;
-    let hover = -1, running = false, lastKey = '', scram = false, dp = 9, tick = 0;
+    let sel = 0, phase = reduce ? 'idle' : 'hidden', t0 = 0, off = 0;
+    let hover = -1, running = false, lastKey = '';
 
     /* ---- la griglia di caratteri: chi disegna dopo copre chi sta dietro ---- */
     const put = (c, r, chr, lv = 1, inv = 0) => {
       if (c < 0 || c >= cols || r < 0 || r >= rows) return;
-      if (scram && chr !== ' ' && hs(c, r) * 0.75 + 0.25 * clamp((r - G.t) / 26, 0, 1) > dp) chr = SCR[Math.floor(hs(c + tick, r) * SCR.length)];
+      if (cap) { if (chr !== ' ' || inv) cap.set(c + ',' + r, { c, r, ch: chr, lv, inv }); return; }
       const i = r * cols + c; B[i] = chr; L[i] = lv; IV[i] = inv;
     };
     const text = (c, r, s, lv = 1, inv = 0) => { for (let k = 0; k < s.length; k++) put(c + k, r, s[k], lv, inv); };
@@ -519,8 +498,12 @@
       vl(sl, st + 1, yd, '|', 0); vl(sr, st + 1, yd, '|', 0);
       const dl = sl + 2, dr = sr - 2, dt = st + 1;
       hl(dl, dr, dt, '.', 0); vl(dl, dt + 1, yd, ':', 0); vl(dr, dt + 1, yd, ':', 0);
+      if (!morph) content(t, now, sel);
+    };
+    // il contenuto della scheda: lo stesso disegno serve per la griglia e per sapere dove andranno i caratteri
+    const content = (t, now, idx) => {
+      const { cl, cr, yd } = G, pj = P[idx], dl = cl + 4, dr = cr - 4, dt = t + 3;
       const c0 = dl + 2, c1 = dr - 2, r0 = dt + 2, w = c1 - c0 + 1;
-      scram = true;
       // intestazione: nome in negativo, sottotitolo spaziato, riquadro immagine con la X
       const xw = Math.max(9, Math.round(w * 0.28)), tw = w - xw - 2;
       hl(c0, c0 + tw - 1, r0, ' ', 3, 1);
@@ -528,7 +511,7 @@
       const sp = spaced(pj.file.toUpperCase(), tw - 2);
       put(c0, r0 + 1, '|', 2); put(c0 + tw - 1, r0 + 1, '|', 2); text(c0 + 1 + Math.floor((tw - 2 - sp.length) / 2), r0 + 1, sp, 2);
       hl(c0 + 1, c0 + tw - 2, r0 + 2, '-', 1); put(c0, r0 + 2, '+', 1); put(c0 + tw - 1, r0 + 2, '+', 1);
-      text(c0, r0 + 3, fit(`N.0${sel + 1} / ${pj.year} / ${pj.file}`, tw), 0);
+      text(c0, r0 + 3, fit(`N.0${idx + 1} / ${pj.year} / ${pj.file}`, tw), 0);
       const xa = c0 + tw + 2, xb = c1;
       box(xa, r0, xb, r0 + 4, 1);
       // le due diagonali, basse e larghe: ogni colonna sceglie il segno alla sua altezza
@@ -559,9 +542,8 @@
       if (line.length > c1 - ra - 3) line = STEPS.map((s, k) => `${dot(k)} ${s[0]}`).join(' ');
       if (line.length > c1 - ra - 3) line = STEPS.map((s, k) => dot(k)).join('--') + ` ${n}/4`;
       text(ra + 2, r0 + 14, fit(line, c1 - ra - 3), 2);
-      const rif = `RIF. FTN-0${sel + 1}-${pj.year.slice(2)}`;
+      const rif = `RIF. FTN-0${idx + 1}-${pj.year.slice(2)}`;
       text(ra, r0 + 17, rif.length + 13 <= c1 - ra + 1 ? rif + ' / CONSEGNATO' : rif, 0);
-      scram = false;
     };
 
     const front = () => {
@@ -627,15 +609,78 @@
       ['.lab__table', '#labDesc'].forEach((s) => { const el = $(s); el.classList.toggle('is-flick', false); void el.offsetWidth; el.classList.toggle('is-flick', true); });
       btns.forEach((b, k) => b.setAttribute('aria-pressed', k === sel ? 'true' : 'false'));
     };
+    /* ---- il cambio scheda: gli stessi caratteri si spostano, ciascuno verso un posto col suo segno ----
+       quelli che avanzano scivolano giù nel cassetto, quelli che mancano salgono dal cassetto */
+    let cap = null, morph = null, mlast = 0;
+    const grab = (t, now, idx) => { cap = new Map(); content(t, now, idx); const out = [...cap.values()].filter((q) => q.r < G.yf + 1); cap = null; return out; };
+    const startMorph = (k) => {
+      const now = performance.now(), t = G.t + off;
+      // si parte dalla scheda com'è, o dai caratteri ancora in volo
+      const A = morph ? morph.ps.filter((p) => p.m !== 1).map((p) => ({ c: p.x, r: p.y, ch: p.ch, lv: p.lv, inv: p.inv, vx: p.vx, vy: p.vy })) : grab(t, now, sel);
+      sel = k; fill();
+      const Bn = grab(t, now, k), ps = [];
+      const key = (q) => (q.inv ? '1' : '0') + q.ch, ga = new Map(), gb = new Map();
+      const group = (m, q) => { const kk = key(q); if (!m.has(kk)) m.set(kk, []); m.get(kk).push(q); };
+      A.forEach((q) => group(ga, q)); Bn.forEach((q) => group(gb, q));
+      const add = (a, b, m) => {
+        const q = b || a, h = hs(q.c * 1.31 + 0.7, q.r * 0.73 + 1.9);
+        if (m === 0) ps.push({ x: a.c, y: a.r, vx: a.vx || 0, vy: a.vy || 0, tx: b.c, ty: b.r, ch: a.ch, lv: b.lv, inv: b.inv, m, h });
+        else if (m === 1) ps.push({ x: a.c, y: a.r, vx: a.vx || 0, vy: a.vy || 0, tx: a.c + (h - 0.5) * 8, ty: G.yf + 5 + h * 4, ch: a.ch, lv: a.lv, inv: a.inv, m, h });
+        else ps.push({ x: b.c + (h - 0.5) * 10, y: G.yf + 2 + h * 6, vx: 0, vy: 0, tx: b.c, ty: b.r, ch: b.ch, lv: b.lv, inv: b.inv, m, h });
+      };
+      const byPos = (m, n) => m.r - n.r || m.c - n.c;
+      gb.forEach((bl, kk) => {
+        const al = (ga.get(kk) || []).sort(byPos); bl.sort(byPos); ga.delete(kk);
+        if (al.length >= bl.length) {
+          const used = new Uint8Array(al.length);
+          bl.forEach((b, j) => { const i = Math.floor(((j + 0.5) * al.length) / bl.length); used[i] = 1; add(al[i], b, 0); });
+          al.forEach((a, i) => { if (!used[i]) add(a, null, 1); });
+        } else {
+          const used = new Uint8Array(bl.length);
+          al.forEach((a, i) => { const j = Math.floor(((i + 0.5) * bl.length) / al.length); used[j] = 1; add(a, bl[j], 0); });
+          bl.forEach((b, j) => { if (!used[j]) add(null, b, 2); });
+        }
+      });
+      ga.forEach((al) => al.forEach((a) => add(a, null, 1)));
+      morph = { ps, t0: now }; mlast = now;
+    };
+    // molle e inerzia, in celle al secondo; ognuno parte col suo piccolo ritardo
+    const stepMorph = (now) => {
+      const dt = Math.min(0.05, (now - mlast) / 1000); mlast = now;
+      const el = now - morph.t0, n = Math.ceil(dt / (1 / 120)), h = dt / n;
+      let busy = 0;
+      for (const p of morph.ps) {
+        if (el < p.h * 260) { busy++; continue; }
+        const k = 55 + 45 * p.h, c = 2 * 0.72 * Math.sqrt(k);
+        for (let i = 0; i < n; i++) {
+          p.vx += ((p.tx - p.x) * k - p.vx * c) * h; p.vy += ((p.ty - p.y) * k - p.vy * c) * h;
+          p.x += p.vx * h; p.y += p.vy * h;
+        }
+        if (p.m !== 1 && (Math.abs(p.tx - p.x) > 0.03 || Math.abs(p.ty - p.y) > 0.03 || Math.abs(p.vx) + Math.abs(p.vy) > 0.3)) busy++;
+      }
+      if (!busy || el > 2400) { morph = null; lastKey = ''; }
+    };
+    const renderMorph = () => {
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, (G.yf - 1) * chh); ctx.clip();
+      ctx.fillStyle = '#3dff6e'; ctx.globalAlpha = 0.92;
+      for (const p of morph.ps) if (p.inv) ctx.fillRect(ox + p.x * cw, p.y * chh, cw + 0.5, chh + 0.5);
+      ctx.globalAlpha = 1;
+      for (let lv = 0; lv < 4; lv++) {
+        ctx.fillStyle = COL[lv];
+        for (const p of morph.ps) if (!p.inv && p.lv === lv && p.ch !== ' ') ctx.fillText(p.ch, ox + p.x * cw, p.y * chh + 1);
+      }
+      ctx.fillStyle = '#010402';
+      for (const p of morph.ps) if (p.inv && p.ch !== ' ') ctx.fillText(p.ch, ox + p.x * cw, p.y * chh + 1);
+      ctx.restore();
+    };
     const choose = (k, auto = false) => {
       if (!auto) lastUser = performance.now();
-      want = k;
-      if (reduce) { sel = k; fill(); draw(); return; }
-      if (k === sel && phase !== 'down') return;
-      if (phase !== 'down') { downFrom = off; phase = 'down'; t0 = performance.now(); }
+      if (k === sel || !G) return;
+      if (reduce || phase !== 'idle') { sel = k; fill(); lastKey = ''; if (!running) draw(); return; }
+      startMorph(k); lastSwitch = performance.now();
       if (!running) requestAnimationFrame(draw);
     };
-    const step = (d) => choose((((phase === 'down' ? want : sel) + d) % P.length + P.length) % P.length);
+    const step = (d) => choose(((sel + d) % P.length + P.length) % P.length);
     ctls.forEach((b) => {
       const d = +b.dataset.dir;
       b.addEventListener('click', () => step(d));
@@ -669,21 +714,16 @@
       if (!G) { if (running) requestAnimationFrame(draw); return; }
       const low = G.yf + 3 - G.t;
       if (phase === 'hidden') off = low;
-      else if (phase === 'down') {
-        const k = clamp((now - t0) / 300, 0, 1);
-        off = Math.round(downFrom + (low - downFrom) * k * k);
-        if (k >= 1) { sel = want; fill(); phase = 'up'; t0 = now; dec0 = now; }
-      } else if (phase === 'up') {
+      else if (phase === 'up') {
         const k = clamp((now - t0) / 620, 0, 1);
         off = Math.round(low * Math.pow(1 - k, 3));
         if (k >= 1) { phase = 'idle'; lastSwitch = now; }
       } else off = 0;
       // da sole, ogni tanto, le schede ruotano (non se le stai guardando da vicino)
       if (phase === 'idle' && running && hover < 0 && !hoverCtl && now - lastSwitch > PERIOD && now - lastUser > PERIOD * 2) choose((sel + 1) % P.length, true);
-      dp = reduce ? 9 : (now - dec0) / 850;
-      const busy = phase === 'down' || phase === 'up' || dp < 1.1;
-      tick = Math.floor(now / 70);
-      const key = `${off}|${busy ? Math.floor(now / 40) : Math.floor(now / 140)}|${hover}|${hoverCtl}|${sel}|${W}x${H}`;
+      if (morph) stepMorph(now);
+      const busy = phase === 'up' || !!morph;
+      const key = `${off}|${morph ? now : busy ? Math.floor(now / 30) : Math.floor(now / 140)}|${hover}|${hoverCtl}|${sel}|${W}x${H}`;
       if (key !== lastKey) {
         lastKey = key;
         B.fill(' '); L.fill(0); IV.fill(0);
@@ -695,10 +735,11 @@
         card(G.t + off, now);
         for (let k = 0; k < P.length; k++) {
           const [a, b] = tabAt(k, G.tw);
-          divider(G.yf + k * 2, G.x0, G.x1, a, b, P[k].tab, 1, k === sel && phase !== 'down' ? 1 : k === hover ? 2 : 0);
+          divider(G.yf + k * 2, G.x0, G.x1, a, b, P[k].tab, 1, k === sel ? 1 : k === hover ? 2 : 0);
         }
         front();
         render();
+        if (morph) renderMorph();
       }
       if (running && !reduce) requestAnimationFrame(draw);
     };
@@ -733,7 +774,7 @@
       if (v && !running) { running = true; requestAnimationFrame(draw); } else if (!v) running = false;
     }, '20% 0px 20% 0px');
     // la prima volta che lo schedario entra in vista, la scheda sale dal cassetto
-    whenVisible(canvas, (v) => { if (v && phase === 'hidden') { phase = 'up'; t0 = performance.now(); dec0 = t0; } }, '0px 0px -25% 0px');
+    whenVisible(canvas, (v) => { if (v && phase === 'hidden') { phase = 'up'; t0 = performance.now(); } }, '0px 0px -25% 0px');
   })();
 
   /* ---------- metodo: un circuito stampato, in caratteri ----------
@@ -1550,9 +1591,11 @@
     location.href = `mailto:ciao@fotonica.it?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyTxt)}`;
   });
   $$('input, textarea', form).forEach((el) => el.addEventListener('input', () => el.removeAttribute('aria-invalid')));
-  /* ---------- il filo: una fibra di caratteri segue lo scorrimento e compone ogni zona ----------
-     una testa di luce scende lungo la fibra insieme allo scroll; dove passa, la fibra si sfilaccia
-     e i suoi caratteri volano a comporre titoli, testi e cornici. Composti, lasciano il posto al vero. */
+  /* ---------- il filo: uno sciame di caratteri, sempre gli stessi, compone ogni zona ----------
+     i caratteri sono particelle vere, con posizione, velocità e inerzia, e ognuno tiene il suo segno per sempre.
+     Riposano lungo una fibra nel margine; quando la luce che scende con lo scroll raggiunge una zona, la zona
+     richiama i caratteri liberi più vicini, che volano a comporla, ciascuno verso un posto col suo stesso segno.
+     Composta, il vero prende il loro posto e i caratteri si sciolgono: la zona dopo li richiama, e così via. */
   if (THREAD) (() => {
     $$('.reveal').forEach((el) => el.classList.add('in'));
     const cv = document.createElement('canvas');
@@ -1561,14 +1604,14 @@
     const ctx = cv.getContext('2d');
     const RAMP = ' .:-=+*#%@', SCR = '!<>-_\\/[]{}=+*^?#01$%&';
     const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
-    let W = 0, H = 0, dpr = 1, fs = 13, cw = 8, chh = 15, fx0 = 20, amp = 8;
+    let W = 0, H = 0, dpr = 1, fs = 13, cw = 8, chh = 15, fx0 = 20, amp = 8, CAP = 400;
     const FONT = () => `500 ${fs}px "Geist Mono", ui-monospace, monospace`;
 
     /* ---- le zone da comporre: i pezzi di ogni sezione, uno per uno ---- */
     const GROUPS = '.lab__grid, .lab__copy, .section-head, .spectrum__list, .contact__intro, .footer__row, .work__stage, .work__copy, .origin__sticky, .origin__copy, .man__sticky, .man__copy';
     const NOPE = 'canvas, svg, script, .route, .lab__stage, .origin__progress, .origin__hud, .man__hud, .work__hud, [hidden]';
     const units = [];
-    const add = (el, inline = false) => units.push({ el, inline, cells: null, stick: el.closest('.origin__sticky, .man__sticky'), shown: -1 });
+    const add = (el, inline = false) => { el.classList.add('th-u'); units.push({ el, inline, cells: null, stick: el.closest('.origin__sticky, .man__sticky'), state: 0, ps: [], t0: 0, R: null }); };
     const walk = (el) => {
       if (el.matches(NOPE)) return;
       if (el.id === 'manifestoText') { $$('.w', el).forEach((w) => add(w, true)); return; }
@@ -1623,7 +1666,7 @@
             range.setStart(n, k); range.setEnd(n, k + 1);
             const r = range.getClientRects()[0];
             if (!r || !r.width) continue;
-            u.cells.push(cell(r.left - R.left, r.top + r.height / 2 - chh / 2 - R.top, c, 0.55 + hi * 0.3, R.width));
+            u.cells.push(cell(r.left - R.left, r.top + r.height / 2 - chh / 2 - R.top, c, 0.55 + hi * 0.3, R.width, 1));
           }
         }
       }
@@ -1637,39 +1680,148 @@
         u.cells.push(cell(c * cw, r * chh, RAMP[Math.min(9, 1 + Math.floor(v * 9))], v, R.width));
       }
     };
-    const cell = (x, y, ch, v, w) => { const j = hash(x * 0.37 + 1.3, y * 0.71 + 2.9); return { x, y, ch, v, j, sx: clamp(x / Math.max(320, w), 0, 1) }; };
+    const cell = (x, y, ch, v, w, t = 0) => ({ x, y, ch, v, t });
 
     /* ---- misure ---- */
     const size = () => {
       W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 1.5);
       cv.width = W * dpr; cv.height = H * dpr;
-      fs = W < 600 ? 11 : 13;
+      fs = W < 600 ? 11 : 13; CAP = W < 600 ? 260 : 420;
       ctx.font = FONT(); cw = ctx.measureText('M').width || fs * 0.6; chh = Math.round(fs * 1.15);
       // la fibra corre nel margine sinistro, a metà strada tra il bordo e il testo
       const ref = $('#manifesto'), cl = ref.getBoundingClientRect().left + parseFloat(getComputedStyle(ref).paddingLeft);
       fx0 = clamp(cl - Math.min(64, cl * 0.5), 7, 400); amp = clamp(cl * 0.22, 2.5, 16);
     };
-    const build = () => { size(); units.forEach(raster); };
     const fiberX = (d) => fx0 + amp * Math.sin(d / 190) * (0.65 + 0.35 * Math.sin(d / 610 + 1.3));
     const startDoc = () => $('#manifesto').getBoundingClientRect().top + scrollY - 70;
 
-    /* ---- la testa: insegue lo scroll con un filo di inerzia ---- */
-    let head = -1, reach = 0, last = performance.now(), lastS = 0;
-    addEventListener('scroll', () => { lastS = performance.now(); }, { passive: true });
-    const span = () => Math.max(200, H * 0.32);
-    const headGoal = (now) => {
-      // mentre si scorre la luce guida a tre quarti dello schermo;
-      // appena ci si ferma corre giù e finisce di comporre tutto ciò che si vede
-      const full = scrollY + H + span() + 40;
-      if (now - lastS > 240) reach = Math.max(reach, full);
-      reach = Math.min(reach, full);
-      return Math.max(scrollY + H * 0.84, reach);
+    // ogni zona tiene al massimo tanti caratteri: i testi piccoli tutti, le forme dei titoli diradate
+    const thin = (cells) => {
+      const small = cells.filter((c) => c.t), big = cells.filter((c) => !c.t && c.v > 0.22);
+      const out = small.slice(0, CAP), room = CAP - out.length;
+      if (room > 0) { const stp = Math.max(1, big.length / room); for (let i = 0; i < big.length && out.length < CAP; i += stp) out.push(big[Math.floor(i)]); }
+      return out;
     };
 
-    // disegno a gruppi di colore e intensità: pochi cambi di stato
+    /* ---- lo sciame: un numero fisso di caratteri, ognuno col suo segno per sempre ---- */
+    let parts = [], N = 0, ROPE = 120;
+    const spawn = () => {
+      N = W < 600 ? 760 : 1500; ROPE = Math.min(N, Math.round((H / chh) * 2.2));
+      // i segni dello sciame nella stessa proporzione in cui servono alle zone
+      const freq = new Map();
+      units.forEach((u) => (u.cells || []).forEach((c) => freq.set(c.ch, (freq.get(c.ch) || 0) + 1)));
+      const tot = [...freq.values()].reduce((a, b) => a + b, 0) || 1;
+      const glyphs = [];
+      [...freq.entries()].sort((a, b) => b[1] - a[1]).forEach(([g, n]) => { const k = Math.max(1, Math.round((n / tot) * N)); for (let i = 0; i < k; i++) glyphs.push(g); });
+      while (glyphs.length < N) glyphs.push(SCR[glyphs.length % SCR.length]);
+      glyphs.length = N;
+      // mescolati, così ogni tratto della fibra ha un po' di tutto
+      for (let i = N - 1; i > 0; i--) { const j = Math.floor(hash(i, 7.3) * (i + 1)); [glyphs[i], glyphs[j]] = [glyphs[j], glyphs[i]]; }
+      parts = glyphs.map((g, i) => {
+        const h1 = hash(i * 1.7, 3.1), h2 = hash(i * 0.9, 11.3);
+        return { g, h1, h2, k: i, x: ignited ? -40 : W / 2, y: ignited ? h2 * H : H / 2, vx: 0, vy: 0, s: ignited ? 0 : 5, u: null, c: null, ft: 0 };
+      });
+    };
+
+    /* ---- la f: la prima forma dello sciame, nell'hero. Scorrendo si scioglie e i suoi caratteri vanno alle sezioni ---- */
+    const heroEl = $('#top'), markEl = $('#heroMark');
+    const F = { el: markEl, cells: [], ps: [], state: 0, R: null };
+    let ignited = !$('#gate') || $('#gate').hidden, igniteAt = 0, flash = null;
+    const rasterF = () => {
+      F.cells = [];
+      const R = markEl.getBoundingClientRect();
+      if (!R.width || !R.height) return;
+      const k = R.width / 640, w = Math.ceil(R.width), h = Math.ceil(R.height);
+      mask.width = w; mask.height = h;
+      mg.setTransform(1, 0, 0, 1, 0, 0); mg.clearRect(0, 0, w, h);
+      mg.setTransform(k, 0, 0, k, -300 * k, -240 * k); mg.fillStyle = '#fff'; mg.fill(new Path2D(F_PATH), 'evenodd');
+      const d = mg.getImageData(0, 0, w, h).data;
+      const ins = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[(Math.floor(y) * w + Math.floor(x)) * 4 + 3] > 127;
+      const sx = cw * 0.7, sy = chh * 0.52;
+      for (let y = sy / 2; y < h; y += sy) for (let x = sx / 2; x < w; x += sx) {
+        const jx = x + (hash(x, y) - 0.5) * sx * 0.5, jy = y + (hash(y, x) - 0.5) * sy * 0.5;
+        if (!ins(jx, jy)) continue;
+        const edge = !ins(jx + sx, jy) || !ins(jx - sx, jy) || !ins(jx, jy + sy) || !ins(jx, jy - sy);
+        F.cells.push({ x: jx - cw / 2, y: jy - chh / 2, ch: null, v: edge ? 1 : 0.6, t: 0 });
+      }
+      const max = Math.floor((W < 600 ? 760 : 1500) * 0.62);
+      if (F.cells.length > max) { const stp = F.cells.length / max, out = []; for (let i = 0; i < F.cells.length && out.length < max; i += stp) out.push(F.cells[Math.floor(i)]); F.cells = out; }
+    };
+    // la f prende i caratteri liberi più vicini, qualunque segno abbiano
+    const claimAny = (u, R) => {
+      const free = parts.filter((p) => p.s === 0 || p.s === 4);
+      for (const c of u.cells) {
+        if (!free.length) break;
+        const x = R.left + c.x, y = R.top + c.y;
+        let bi = 0, bd = Infinity;
+        for (let i = 0; i < free.length; i++) { const q = free[i], dd = (q.x - x) ** 2 + (q.y - y) ** 2; if (dd < bd) { bd = dd; bi = i; } }
+        const p = free[bi]; free[bi] = free[free.length - 1]; free.pop();
+        p.s = 2; p.u = u; p.c = c; u.ps.push(p);
+      }
+    };
+    // il clic sul bottone: tutti i caratteri partono da lì, in ogni direzione
+    addEventListener('fotonica:ignite', (e) => {
+      const { x, y } = e.detail, now = performance.now();
+      ignited = true; igniteAt = now + 420; flash = { x, y, t: now };
+      parts.forEach((p) => {
+        const a = hash(p.k, 1.1) * Math.PI * 2, sp = 260 + Math.pow(hash(p.k, 2.2), 0.6) * 1700;
+        p.x = x; p.y = y; p.vx = Math.cos(a) * sp; p.vy = Math.sin(a) * sp * 0.8; p.s = 4; p.ft = now; p.u = null; p.c = null;
+      });
+    });
+
+    /* ---- la testa: insegue lo scroll; quando ci si ferma corre giù e chiama tutto ciò che si vede ---- */
+    let head = -1, reach = 0, last = performance.now(), lastS = 0;
+    addEventListener('scroll', () => { lastS = performance.now(); }, { passive: true });
+    const headGoal = (now) => {
+      const full = scrollY + H + 120;
+      if (now - lastS > 240) reach = Math.max(reach, full);
+      reach = Math.min(reach, full);
+      return Math.max(scrollY + H * 0.82, reach);
+    };
+
+    /* ---- una zona richiama i caratteri liberi più vicini, ciascuno verso un posto col suo stesso segno ---- */
+    const claim = (u, R) => {
+      const free = parts.filter((p) => p.s === 0 || p.s === 4);
+      if (!free.length || !u.cells.length) return;
+      const byG = new Map();
+      free.forEach((p) => { let l = byG.get(p.g); if (!l) byG.set(p.g, (l = [])); l.push(p); });
+      const nearest = (l, x, y) => {
+        let bi = -1, bd = Infinity;
+        for (let i = 0; i < l.length; i++) { const p = l[i], d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; bi = i; } }
+        if (bi < 0) return null;
+        const p = l[bi]; l[bi] = l[l.length - 1]; l.pop(); return p;
+      };
+      let left = free.length;
+      for (const c of u.cells) {
+        if (!left) break;
+        const x = R.left + c.x, y = R.top + c.y;
+        let p = nearest(byG.get(c.ch) || [], x, y);
+        if (!p) {
+          // segno mancante: viene il più vicino di quelli liberi, e resta quello che è
+          let best = null, bd = Infinity, bl = null;
+          byG.forEach((l) => { for (const q of l) { const d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d < bd) { bd = d; best = q; bl = l; } } });
+          if (!best) break;
+          bl.splice(bl.indexOf(best), 1); p = best;
+        }
+        p.s = 2; p.u = u; p.c = c; u.ps.push(p); left--;
+        // una spinta iniziale di lato: le traiettorie curvano, non sono rette
+        const a = (p.h2 - 0.5) * 2;
+        p.vx += -(y - p.y) * 0.6 * a; p.vy += (x - p.x) * 0.6 * a;
+      }
+    };
+    const release = (u, toRope) => {
+      u.ps.forEach((p) => {
+        p.s = toRope ? 0 : 4; p.u = null; p.c = null; p.ft = performance.now();
+        // si sciolgono con un piccolo soffio verso l'alto
+        p.vx += (p.h1 - 0.5) * 120; p.vy += -40 - p.h2 * 110;
+      });
+      u.ps = [];
+    };
+
+    // disegno a gruppi di colore e intensità
     const LV = 7, buckets = Array.from({ length: LV * 2 }, () => []);
     const put = (hot, a, ch, x, y) => {
-      if (a <= 0.02 || y < -chh || y > H + chh) return;
+      if (a <= 0.02 || y < -chh || y > H + chh || x < -cw || x > W + cw) return;
       buckets[(hot ? LV : 0) + Math.max(0, Math.min(LV - 1, Math.round(a * (LV - 1))))].push(ch, x, y);
     };
     const flush = () => {
@@ -1686,100 +1838,143 @@
     const frame = (now) => {
       requestAnimationFrame(frame);
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
-      const t = now / 1000, tick = Math.floor(t * 22), sy = scrollY, SP = span();
+      const t = now / 1000, sy = scrollY;
       const goal = headGoal(now);
       if (head < 0) head = sy > 40 ? sy + H * 0.25 : goal;
-      // se si salta lontano (un link) la testa non rifà tutta la strada
       if (goal - head > H * 1.4) head = goal - H * 1.4;
       if (head - goal > H * 1.4) head = goal + H * 1.4;
       head += (goal - head) * (1 - Math.exp(-dt * 6));
-      if (Math.abs(goal - head) < 0.3) head = goal;
+
+      /* la f: si tiene finché l'hero è in vista; scorrendo oltre si scioglie */
+      F.R = markEl.getBoundingClientRect();
+      const fOn = ignited && now > igniteAt && sy < heroEl.offsetHeight * 0.3;
+      if (fOn && F.state === 0) { F.state = 1; claimAny(F, F.R); }
+      else if (!fOn && F.state === 1) { F.state = 0; release(F, false); }
+
+      /* le zone: richiamano, si compongono, lasciano il posto al vero, liberano i caratteri */
+      for (const u of units) {
+        if (!u.cells) continue;
+        if (u.state === 0 && !u.el.classList.contains('th-hide')) u.el.classList.add('th-hide');
+        const R = u.el.getBoundingClientRect();
+        u.R = R;
+        const near = R.bottom > -H * 0.5 && R.top < H * 1.5;
+        if (!near) {
+          if (u.state === 1 || u.state === 2) { u.state = 3; u.el.classList.remove('th-hide'); release(u, true); }
+          if (u.state !== 0 && R.top > H) { u.state = 0; u.el.classList.add('th-hide'); }
+          continue;
+        }
+        const base = u.stick ? u.stick.parentElement.getBoundingClientRect().top + sy + (R.top - u.stick.getBoundingClientRect().top) : R.top + sy;
+        if (u.state === 0) {
+          if (ignited && head > base + Math.min(40, R.height * 0.25)) { u.state = 1; u.t0 = now; claim(u, R); }
+        } else if (u.state === 1) {
+          const landed = u.ps.reduce((n, p) => n + (p.s === 3 ? 1 : 0), 0);
+          if (landed >= u.ps.length * 0.9 || now - u.t0 > 1800) { u.state = 2; u.t0 = now; u.el.classList.remove('th-hide'); }
+        } else if (u.state === 2) {
+          if (now - u.t0 > 450) { u.state = 3; release(u, false); }
+        }
+        // tornati su oltre la zona: si riarma, la prossima volta si ricompone
+        if (u.state !== 0 && R.top > H + 150) { if (u.ps.length) release(u, true); u.state = 0; u.el.classList.add('th-hide'); }
+      }
+
+      /* la fisica: molle, smorzamento, inerzia. A passi piccoli, così non esplode */
+      const steps = Math.ceil(dt / (1 / 120)), h = dt / steps;
+      for (const p of parts) {
+        let tx, ty, k, c;
+        if (p.s === 5) continue;
+        if (p.s === 2 || p.s === 3) {
+          tx = p.u.R.left + p.c.x; ty = p.u.R.top + p.c.y;
+          if (p.u === F) { tx += Math.sin(t * 1.3 + p.h1 * 9) * 1.4; ty += Math.cos(t * 1.1 + p.h2 * 9) * 1.4; }
+          if (p.s === 3) { p.x = tx; p.y = ty; p.vx = p.vy = 0; continue; }
+          k = 38 + 70 * p.h1; c = 2 * 0.72 * Math.sqrt(k);
+        } else if (p.s === 4) {
+          // sciolti: galleggiano un momento dove sono, poi tornano alla fibra
+          if (now - p.ft > 700 + p.h1 * 900 && now > igniteAt + 300) p.s = 0;
+          // attirati dalla luce che scende: è lì che si comporrà la prossima zona
+          const pull = now > igniteAt + 300 ? 2.2 : 0, gx = fiberX(head) + 40, gy = head - sy;
+          for (let i = 0; i < steps; i++) {
+            p.vx += (gx - p.x) * pull * h; p.vy += (gy - p.y) * pull * h;
+            p.vx *= 1 - h * 2.4; p.vy *= 1 - h * 2.4; p.x += p.vx * h; p.y += p.vy * h;
+          }
+          continue;
+        } else if (p.k < ROPE) {
+          // in riposo lungo la fibra, che scorre piano verso il basso
+          const s = (p.h1 + t * 0.02) % 1;
+          ty = -40 + s * (H + 80); tx = fiberX(ty + sy) + (p.h2 - 0.5) * Math.min(cw * 2.4, fx0 * 1.1);
+          k = 16; c = 2 * 0.9 * Math.sqrt(k);
+        } else {
+          // la riserva: appena fuori dal bordo sinistro
+          tx = -30 - p.h1 * 90; ty = p.h2 * H;
+          k = 10; c = 2 * Math.sqrt(k);
+        }
+        for (let i = 0; i < steps; i++) {
+          const dx = tx - p.x, dy = ty - p.y;
+          p.vx += (dx * k - p.vx * c) * h; p.vy += (dy * k - p.vy * c) * h;
+          p.x += p.vx * h; p.y += p.vy * h;
+        }
+        if (p.s === 2 && Math.abs(tx - p.x) < 1.2 && Math.abs(ty - p.y) < 1.2 && Math.abs(p.vx) + Math.abs(p.vy) < 40) p.s = 3;
+      }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       ctx.font = FONT(); ctx.textBaseline = 'top';
 
-      /* la fibra: accesa fin dove è arrivata la testa, puntinata più avanti */
-      const d0 = Math.max(startDoc(), sy - chh * 2), hv = head - sy;
-      const k0 = Math.ceil(d0 / chh), k1 = Math.floor((sy + H + chh) / chh);
-      for (let k = k0; k <= k1; k++) {
-        const d = k * chh, y = d - sy, x = fiberX(d);
-        if (d <= head) {
-          const flow = 0.5 + 0.5 * Math.sin(k * 0.55 - t * 7);
-          const near = smooth(SP * 1.2, 0, head - d);
-          const slope = fiberX(d + chh) - x;
-          const ch = Math.abs(slope) < cw * 0.18 ? (flow > 0.55 ? '|' : ':') : slope > 0 ? '\\' : '/';
-          put(flow > 0.86 || near > 0.6, 0.3 + 0.45 * flow + 0.25 * near, ch, x - cw / 2, y);
-        } else if (k % 2 === 0) {
-          put(false, 0.22 * (1 - smooth(0, H * 0.5, d - head)), '.', x - cw / 2, y);
-        }
-      }
-      // gli innesti: dove la fibra incontra un'etichetta, una diramazione la raggiunge
+      /* la strada ancora da fare: puntini sotto la testa */
+      const hv = head - sy, k0 = Math.ceil(Math.max(startDoc(), head) / chh), k1 = Math.floor((sy + H + chh) / chh);
+      for (let k = k0; k <= k1; k++) if (k % 2 === 0) { const d = k * chh; put(false, 0.2 * (1 - smooth(0, H * 0.5, d - head)), '.', fiberX(d) - cw / 2, d - sy); }
+      // gli innesti verso le etichette
       labels.forEach((lb) => {
         const r = lb.getBoundingClientRect();
         if (r.bottom < -20 || r.top > H + 20 || !r.width) return;
         const y = r.top + r.height / 2 - chh / 2, d = y + sy, x0 = fiberX(d);
-        const lit = clamp((head - d) / (SP * 0.35), 0, 1);
+        const lit = clamp((head - d) / (H * 0.12), 0, 1);
         if (lit <= 0) return;
-        const n = Math.max(0, Math.floor((r.left - cw * 1.2 - x0) / cw));
-        const m = Math.ceil(n * ease3(lit));
+        const n = Math.max(0, Math.floor((r.left - cw * 1.2 - x0) / cw)), m = Math.ceil(n * ease3(lit));
         put(true, 0.9, 'o', x0 - cw / 2, y);
         for (let i = 1; i <= m; i++) put(i === m && lit < 1, i === m ? 1 : 0.5, i === m && lit < 1 ? '>' : '-', x0 - cw / 2 + i * cw, y);
       });
 
-      /* le zone: i caratteri lasciano la fibra e volano al loro posto */
-      for (const u of units) {
-        if (!u.cells) continue;
-        const R = u.el.getBoundingClientRect();
-        if (R.bottom < -H * 0.2 || R.top > H * 1.2) continue;
-        // dentro le scene fisse si conta dalla posizione che la zona avrebbe senza fermarsi
-        const base = u.stick ? u.stick.parentElement.getBoundingClientRect().top + sy + (R.top - u.stick.getBoundingClientRect().top) : R.top + sy;
-        // il vero compare dall'alto, man mano che i caratteri si posano
-        const line = head - SP;
-        const shown = u.inline ? smooth(0.82, 1, (head - (base + R.height)) / SP) : clamp((line - base) / R.height, 0, 1);
-        if (shown !== u.shown) {
-          u.shown = shown;
-          if (u.inline) u.el.style.opacity = shown >= 1 ? '' : shown.toFixed(3);
-          else u.el.style.clipPath = shown >= 1 ? '' : shown <= 0 ? 'inset(0 0 100% 0)' : `inset(-40px -80px ${((1 - shown) * R.height).toFixed(1)}px -80px)`;
-        }
-        if ((head - base) / SP < 0 || (head - (base + R.height)) / SP > 1.4) continue;
-        for (const c of u.cells) {
-          const passed = (head - (base + c.y)) / SP;
-          // ognuno parte al suo turno (da sinistra a destra, un po' a caso) e vola per un tratto breve
-          const p = clamp((passed - c.sx * 0.5 - c.j * 0.15) / 0.35, 0, 1);
-          if (p <= 0) continue;
-          const fade = 1 - smooth(1, 1.4, passed);
-          if (fade <= 0) continue;
-          const tx = R.left + c.x, ty = R.top + c.y;
-          let x = tx, y = ty, ch = c.ch, hot = c.v > 0.85, a = (0.3 + 0.7 * c.v) * fade;
-          if (p < 1) {
-            // in volo: parte dalla fibra, accanto al suo posto, e ci arriva ad arco
-            const e = ease3(p), oy = (c.j - 0.5) * 90;
-            const fy = ty + oy, fx = fiberX(fy + sy);
-            x = lerp(fx, tx, e);
-            y = lerp(fy, ty, e) - Math.sin(Math.PI * e) * (18 + 54 * c.j) * (c.j > 0.5 ? 1 : -1);
-            if (p < 0.7) ch = SCR[Math.floor(hash(c.x + tick, c.y) * SCR.length)];
-            hot = p > 0.55; a *= smooth(0, 0.18, p);
-          }
-          put(hot, a, ch, x, y);
+      /* i caratteri */
+      for (const p of parts) {
+        if (p.s === 5) continue;
+        if (p.s === 3) put(p.c.v > 0.85, 0.35 + 0.65 * p.c.v, p.g, p.x, p.y);
+        else if (p.s === 2) { const sp = Math.abs(p.vx) + Math.abs(p.vy); put(sp > 260, 0.6 + 0.4 * Math.min(1, sp / 400), p.g, p.x, p.y); }
+        else if (p.s === 4) put(false, 0.55 - 0.25 * clamp((now - p.ft) / 1200, 0, 1), p.g, p.x, p.y);
+        else if (p.k < ROPE) put(false, 0.22 + 0.3 * (0.5 + 0.5 * Math.sin(p.h2 * 40 - t * 3)), p.g, p.x - cw / 2, p.y);
+      }
+
+      /* il lampo del bottone che esplode */
+      if (flash) {
+        const e = (now - flash.t) / 700;
+        if (e >= 1) flash = null;
+        else {
+          const r = 20 + e * Math.max(W, H) * 0.6, g = ctx.createRadialGradient(flash.x, flash.y, r * 0.6, flash.x, flash.y, r);
+          g.addColorStop(0, 'rgba(61,255,110,0)'); g.addColorStop(0.8, `rgba(61,255,110,${0.35 * (1 - e)})`); g.addColorStop(1, 'rgba(61,255,110,0)');
+          ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(flash.x - r, flash.y - r, r * 2, r * 2);
+          const c = ctx.createRadialGradient(flash.x, flash.y, 0, flash.x, flash.y, 160);
+          c.addColorStop(0, `rgba(234,255,239,${0.8 * (1 - e) ** 2})`); c.addColorStop(1, 'rgba(61,255,110,0)');
+          ctx.fillStyle = c; ctx.fillRect(flash.x - 160, flash.y - 160, 320, 320);
         }
       }
 
-      /* la testa: un punto di luce che scende con lo scroll */
-      if (hv > -40 && hv < H + 40 && head > startDoc()) {
+      /* la testa */
+      if (ignited && hv > -40 && hv < H + 40 && head > startDoc()) {
         const hx = fiberX(head);
         const g = ctx.createRadialGradient(hx, hv, 0, hx, hv, 46);
         g.addColorStop(0, 'rgba(61,255,110,.38)'); g.addColorStop(1, 'rgba(61,255,110,0)');
         ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(hx - 46, hv - 46, 92, 92);
         put(true, 1, '@', hx - cw / 2, hv - chh / 2);
-        for (let i = 0; i < 5; i++) {
-          const a = t * 3 + i * 1.257, rr = 9 + 7 * Math.sin(t * 5 + i);
-          put(i % 2 === 0, 0.6, i % 2 ? '.' : '*', hx + Math.cos(a) * rr * 1.4 - cw / 2, hv + Math.sin(a) * rr - chh / 2);
-        }
       }
       flush();
     };
 
+    const build = () => {
+      size();
+      units.forEach((u) => { raster(u); u.cells = thin(u.cells); });
+      rasterF();
+      if (F.state === 1) { release(F, true); F.state = 0; }
+      if (!parts.length || Math.abs(W - lastW) > 1) { lastW = W; parts.forEach((p) => { if (p.u) release(p.u, true); }); spawn(); }
+    };
+    let lastW = 0;
     build();
     requestAnimationFrame(frame);
     document.fonts && document.fonts.ready.then(build);
@@ -1787,7 +1982,6 @@
     let rt, lw = innerWidth;
     addEventListener('resize', () => {
       clearTimeout(rt);
-      // sul telefono la barra dell'indirizzo cambia l'altezza: basta ridimensionare la tela
       rt = setTimeout(() => { if (innerWidth !== lw) { lw = innerWidth; build(); } else size(); }, 160);
     });
   })();

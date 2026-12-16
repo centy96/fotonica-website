@@ -664,6 +664,8 @@ html.is-stepped body { overscroll-behavior: none; }
 html.is-stepped .reveal { transition: none; }
 html.is-stepped .manifesto__text .w { transition-delay: calc(var(--i, 0) * 16ms); }
 .thread { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 95; pointer-events: none; }
+.is-threaded .th-u { transition: opacity .45s ease, color .5s, text-shadow .5s; }
+.is-threaded .th-u.th-hide { opacity: 0 !important; }
 .nav__pager { margin-right: 10px; color: var(--paper-faint); }
 .nav__pager:empty { display: none; }
 
@@ -774,3 +776,19 @@ html.is-paged .manifesto .label { margin-bottom: 14px; }
   .lab__table { order: 2; margin-top: 18px; max-width: none; }
   .lab__desc { order: 3; max-width: none; }
 }
+
+/* ---------- ingresso: schermo nero e un bottone ---------- */
+.gate { position: fixed; inset: 0; z-index: 94; display: grid; place-items: center; align-content: center; gap: 22px; background: #010402; transition: background-color 1s ease .15s; }
+.gate[hidden] { display: none; }
+.gate__btn { position: relative; background: none; border: 1px solid rgba(61, 255, 110, .55); color: var(--phosphor); font-size: 14px; letter-spacing: .32em; text-transform: uppercase; padding: 18px 30px 18px 36px; cursor: pointer;
+  text-shadow: 0 0 10px rgba(61, 255, 110, .8); box-shadow: 0 0 24px rgba(61, 255, 110, .18), inset 0 0 18px rgba(61, 255, 110, .12); animation: gate-pulse 2.4s ease-in-out infinite; transition: transform .25s ease, opacity .25s ease; }
+.gate__btn:hover, .gate__btn:focus-visible { background: rgba(61, 255, 110, .08); outline: none; box-shadow: 0 0 34px rgba(61, 255, 110, .35), inset 0 0 22px rgba(61, 255, 110, .2); }
+.gate__hint { margin: 0; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: rgba(61, 255, 110, .35); transition: opacity .3s ease; }
+.gate.is-open { background-color: rgba(1, 4, 2, 0); pointer-events: none; }
+.gate.is-open .gate__btn { transform: scale(.2); opacity: 0; animation: none; }
+.gate.is-open .gate__hint { opacity: 0; }
+@keyframes gate-pulse { 50% { box-shadow: 0 0 40px rgba(61, 255, 110, .32), inset 0 0 22px rgba(61, 255, 110, .2); } }
+html.is-gated, html.is-gated body { overflow: hidden; }
+html.is-gated .nav { opacity: 0; pointer-events: none; }
+.nav { transition: background .4s, backdrop-filter .4s, border-color .4s, opacity .8s ease .4s; }
+.is-threaded .hero__mark svg { visibility: hidden; }
