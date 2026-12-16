@@ -41,6 +41,7 @@
     }, { once: true });
   } else {
     if (gate) gate.hidden = true;
+    document.documentElement.classList.remove('is-gated');
     ready();
   }
 
@@ -315,35 +316,43 @@
   addEventListener('scroll', () => { if (!mTick) { mTick = true; requestAnimationFrame(() => { lightWords(); mTick = false; }); } }, { passive: true });
   lightWords();
 
-  /* ---------- spettro: onde (il fotone ci surfa sopra) ---------- */
+  /* ---------- spettro: onde in caratteri, una per lunghezza d'onda ---------- */
   const rows = $$('.wave-row').map((row) => ({
-    row, svg: $('svg', row), path: $('path', row),
-    color: getComputedStyle(row).getPropertyValue('--c').trim(),
-    period: 16 + ((+row.dataset.nm - 400) / 300) * 58, amp: 6, phase: Math.random() * 10, hover: false
+    row, el: $('.wave-row__w', row),
+    period: 16 + ((+row.dataset.nm - 400) / 300) * 58, amp: 1.5, phase: Math.random() * 10, hover: false, cols: 0
   }));
   rows.forEach((w) => {
     w.row.addEventListener('mouseenter', () => (w.hover = true));
     w.row.addEventListener('mouseleave', () => (w.hover = false));
   });
+  const WR = 5;                                            // righe di ogni onda
+  const sizeWaves = () => rows.forEach((w) => { w.cols = Math.max(8, Math.floor(w.el.clientWidth / 6.6)); });
   const drawWave = (w) => {
-    let d = '';
-    for (let x = 0; x <= 240; x += 2) d += (x ? 'L' : 'M') + x + ' ' + (20 + Math.sin((x / w.period) * Math.PI * 2 + w.phase) * w.amp).toFixed(2);
-    w.path.setAttribute('d', d);
+    const g = Array.from({ length: WR }, () => Array(w.cols).fill(' '));
+    const y = (c) => 2 + Math.sin(((c * 240) / w.cols / w.period) * Math.PI * 2 + w.phase) * w.amp;
+    for (let c = 0; c < w.cols; c++) {
+      const a = y(c), b = y(c + 1), m = (a + b) / 2, r = Math.max(0, Math.min(WR - 1, Math.round(m))), d = b - a;
+      g[r][c] = d < -0.45 ? '/' : d > 0.45 ? '\\' : m - r > 0.15 ? '_' : m - r < -0.15 ? '‾' : '-';
+    }
+    w.el.textContent = g.map((l) => l.join('')).join('\n');
   };
-  rows.forEach(drawWave);
+  sizeWaves(); rows.forEach(drawWave);
+  addEventListener('resize', () => { sizeWaves(); rows.forEach(drawWave); });
   if (!reduce) {
-    let on = false;
-    const loop = () => {
+    let on = false, last = 0;
+    const loop = (now) => {
       if (!on) return;
-      rows.forEach((w) => {
-        const active = w.hover;
-        w.amp += ((active ? 15 : 6) - w.amp) * 0.1;
-        w.phase -= active ? 0.12 : 0.025;
-        drawWave(w);
-      });
+      if (now - last > 60) {                               // a scatti, come un terminale
+        last = now;
+        rows.forEach((w) => {
+          w.amp += ((w.hover ? 2 : 1.5) - w.amp) * 0.25;
+          w.phase -= w.hover ? 0.5 : 0.12;
+          drawWave(w);
+        });
+      }
       requestAnimationFrame(loop);
     };
-    whenVisible($('#servizi'), (v) => { if (v && !on) { on = true; loop(); } else if (!v) on = false; });
+    whenVisible($('#servizi'), (v) => { if (v && !on) { on = true; requestAnimationFrame(loop); } else if (!v) on = false; });
   }
 
   /* ---------- lavori: lo schedario, in caratteri ----------
@@ -539,7 +548,7 @@
       const n = 4, blink = Math.floor(now / 500) % 2;
       const dot = (k) => (k < n - 1 || (k === n - 1 && !blink) ? '@' : 'o');
       let line = STEPS.map((s, k) => `${dot(k)} ${s}`).join('  ');
-      if (line.length > c1 - ra - 3) line = STEPS.map((s, k) => `${dot(k)} ${s[0]}`).join(' ');
+      if (line.length > c1 - ra - 3) line = STEPS.map((s, k) => dot(k)).join('-') + '  ' + STEPS[n - 1];
       if (line.length > c1 - ra - 3) line = STEPS.map((s, k) => dot(k)).join('--') + ` ${n}/4`;
       text(ra + 2, r0 + 14, fit(line, c1 - ra - 3), 2);
       const rif = `RIF. FTN-0${idx + 1}-${pj.year.slice(2)}`;
@@ -1263,7 +1272,17 @@
       // etichette (solo all'inizio)
       const labA = 1 - smooth(0, 0.14, u);
       if (labA > 0.01) {
-        labels.forEach((l) => { ctx.textAlign = l.al; put(l.t, l.x, l.y, l.c, 0.85 * labA); });
+        // ogni etichetta su un cartellino scuro bordato, così si legge sopra i caratteri della mappa
+        const placed = [];
+        labels.forEach((l0) => {
+          const w = ctx.measureText(l0.t).width, x0 = l0.al === 'left' ? l0.x : l0.x - w / 2, l = { ...l0 };
+          // se tocca un cartellino già messo, scende di una riga
+          for (let k = 0; k < 4 && placed.some((q) => x0 - 6 < q.x1 && x0 + w + 6 > q.x0 && Math.abs(l.y - q.y) < chh * 1.3); k++) l.y += chh * 1.35;
+          placed.push({ x0: x0 - 6, x1: x0 + w + 6, y: l.y });
+          ctx.globalAlpha = 0.92 * labA; ctx.fillStyle = '#020a05'; ctx.fillRect(x0 - 5, l.y - chh * 0.62, w + 10, chh * 1.24);
+          ctx.globalAlpha = 0.5 * labA; ctx.strokeStyle = l.c; ctx.lineWidth = 1; ctx.strokeRect(x0 - 4.5, l.y - chh * 0.62 + 0.5, w + 9, chh * 1.24 - 1);
+          ctx.textAlign = l.al; put(l.t, l.x, l.y, l.c, 0.95 * labA);
+        });
         ctx.textAlign = 'center';
       }
 
@@ -1609,7 +1628,7 @@
 
     /* ---- le zone da comporre: i pezzi di ogni sezione, uno per uno ---- */
     const GROUPS = '.lab__grid, .lab__copy, .section-head, .spectrum__list, .contact__intro, .footer__row, .work__stage, .work__copy, .origin__sticky, .origin__copy, .man__sticky, .man__copy';
-    const NOPE = 'canvas, svg, script, .route, .lab__stage, .origin__progress, .origin__hud, .man__hud, .work__hud, [hidden]';
+    const NOPE = 'canvas, svg, script, .route, .wave-row__w, .lab__stage, .origin__progress, .origin__hud, .man__hud, .work__hud, [hidden]';
     const units = [];
     const add = (el, inline = false) => { el.classList.add('th-u'); units.push({ el, inline, cells: null, stick: el.closest('.origin__sticky, .man__sticky'), state: 0, ps: [], t0: 0, R: null }); };
     const walk = (el) => {
@@ -1706,7 +1725,7 @@
     /* ---- lo sciame: un numero fisso di caratteri, ognuno col suo segno per sempre ---- */
     let parts = [], N = 0, ROPE = 120;
     const spawn = () => {
-      N = W < 600 ? 760 : 1500; ROPE = Math.min(N, Math.round((H / chh) * 2.2));
+      N = W < 600 ? 650 : 1200; ROPE = Math.min(N, Math.round((H / chh) * 2.2));
       // i segni dello sciame nella stessa proporzione in cui servono alle zone
       const freq = new Map();
       units.forEach((u) => (u.cells || []).forEach((c) => freq.set(c.ch, (freq.get(c.ch) || 0) + 1)));
@@ -1719,7 +1738,7 @@
       for (let i = N - 1; i > 0; i--) { const j = Math.floor(hash(i, 7.3) * (i + 1)); [glyphs[i], glyphs[j]] = [glyphs[j], glyphs[i]]; }
       parts = glyphs.map((g, i) => {
         const h1 = hash(i * 1.7, 3.1), h2 = hash(i * 0.9, 11.3);
-        return { g, h1, h2, k: i, x: ignited ? -40 : W / 2, y: ignited ? h2 * H : H / 2, vx: 0, vy: 0, s: ignited ? 0 : 5, u: null, c: null, ft: 0 };
+        return { g, h1, h2, k: i, x: ignited ? h1 * W : W / 2, y: ignited ? 60 + h2 * (H - 80) : H / 2, vx: 0, vy: 0, s: ignited ? 0 : 5, u: null, c: null, ft: 0 };
       });
     };
 
@@ -1744,7 +1763,7 @@
         const edge = !ins(jx + sx, jy) || !ins(jx - sx, jy) || !ins(jx, jy + sy) || !ins(jx, jy - sy);
         F.cells.push({ x: jx - cw / 2, y: jy - chh / 2, ch: null, v: edge ? 1 : 0.6, t: 0 });
       }
-      const max = Math.floor((W < 600 ? 760 : 1500) * 0.62);
+      const max = Math.floor((W < 600 ? 650 : 1200) * 0.62);
       if (F.cells.length > max) { const stp = F.cells.length / max, out = []; for (let i = 0; i < F.cells.length && out.length < max; i += stp) out.push(F.cells[Math.floor(i)]); F.cells = out; }
     };
     // la f prende i caratteri liberi più vicini, qualunque segno abbiano
@@ -1886,25 +1905,22 @@
           if (p.u === F) { tx += Math.sin(t * 1.3 + p.h1 * 9) * 1.4; ty += Math.cos(t * 1.1 + p.h2 * 9) * 1.4; }
           if (p.s === 3) { p.x = tx; p.y = ty; p.vx = p.vy = 0; continue; }
           k = 38 + 70 * p.h1; c = 2 * 0.72 * Math.sqrt(k);
-        } else if (p.s === 4) {
-          // sciolti: galleggiano un momento dove sono, poi tornano alla fibra
-          if (now - p.ft > 700 + p.h1 * 900 && now > igniteAt + 300) p.s = 0;
-          // attirati dalla luce che scende: è lì che si comporrà la prossima zona
-          const pull = now > igniteAt + 300 ? 2.2 : 0, gx = fiberX(head) + 40, gy = head - sy;
+        } else {
+          // liberi: restano sospesi dove si sono sciolti, come pulviscolo; la prossima zona li richiama da lì
+          if (p.s === 4 && now - p.ft > 900 + p.h1 * 700 && now > igniteAt + 300) p.s = 0;
+          const drag = p.s === 4 ? 2.4 : 1.6, m = 6;
           for (let i = 0; i < steps; i++) {
-            p.vx += (gx - p.x) * pull * h; p.vy += (gy - p.y) * pull * h;
-            p.vx *= 1 - h * 2.4; p.vy *= 1 - h * 2.4; p.x += p.vx * h; p.y += p.vy * h;
+            if (p.s === 0) {
+              // una deriva lenta, diversa per ognuno
+              p.vx += Math.sin(p.y * 0.012 + t * 0.35 + p.h1 * 6.3) * 14 * h;
+              p.vy += Math.cos(p.x * 0.012 + t * 0.3 + p.h2 * 6.3) * 14 * h;
+            }
+            // pareti morbide: nessuno esce dallo schermo
+            if (p.x < m) p.vx += (m - p.x) * 6 * h; else if (p.x > W - m - cw) p.vx -= (p.x - (W - m - cw)) * 6 * h;
+            if (p.y < m + 60) p.vy += (m + 60 - p.y) * 6 * h; else if (p.y > H - m - chh) p.vy -= (p.y - (H - m - chh)) * 6 * h;
+            p.vx *= 1 - h * drag; p.vy *= 1 - h * drag; p.x += p.vx * h; p.y += p.vy * h;
           }
           continue;
-        } else if (p.k < ROPE) {
-          // in riposo lungo la fibra, che scorre piano verso il basso
-          const s = (p.h1 + t * 0.02) % 1;
-          ty = -40 + s * (H + 80); tx = fiberX(ty + sy) + (p.h2 - 0.5) * Math.min(cw * 2.4, fx0 * 1.1);
-          k = 16; c = 2 * 0.9 * Math.sqrt(k);
-        } else {
-          // la riserva: appena fuori dal bordo sinistro
-          tx = -30 - p.h1 * 90; ty = p.h2 * H;
-          k = 10; c = 2 * Math.sqrt(k);
         }
         for (let i = 0; i < steps; i++) {
           const dx = tx - p.x, dy = ty - p.y;
@@ -1918,28 +1934,13 @@
       ctx.clearRect(0, 0, W, H);
       ctx.font = FONT(); ctx.textBaseline = 'top';
 
-      /* la strada ancora da fare: puntini sotto la testa */
-      const hv = head - sy, k0 = Math.ceil(Math.max(startDoc(), head) / chh), k1 = Math.floor((sy + H + chh) / chh);
-      for (let k = k0; k <= k1; k++) if (k % 2 === 0) { const d = k * chh; put(false, 0.2 * (1 - smooth(0, H * 0.5, d - head)), '.', fiberX(d) - cw / 2, d - sy); }
-      // gli innesti verso le etichette
-      labels.forEach((lb) => {
-        const r = lb.getBoundingClientRect();
-        if (r.bottom < -20 || r.top > H + 20 || !r.width) return;
-        const y = r.top + r.height / 2 - chh / 2, d = y + sy, x0 = fiberX(d);
-        const lit = clamp((head - d) / (H * 0.12), 0, 1);
-        if (lit <= 0) return;
-        const n = Math.max(0, Math.floor((r.left - cw * 1.2 - x0) / cw)), m = Math.ceil(n * ease3(lit));
-        put(true, 0.9, 'o', x0 - cw / 2, y);
-        for (let i = 1; i <= m; i++) put(i === m && lit < 1, i === m ? 1 : 0.5, i === m && lit < 1 ? '>' : '-', x0 - cw / 2 + i * cw, y);
-      });
-
       /* i caratteri */
       for (const p of parts) {
         if (p.s === 5) continue;
         if (p.s === 3) put(p.c.v > 0.85, 0.35 + 0.65 * p.c.v, p.g, p.x, p.y);
         else if (p.s === 2) { const sp = Math.abs(p.vx) + Math.abs(p.vy); put(sp > 260, 0.6 + 0.4 * Math.min(1, sp / 400), p.g, p.x, p.y); }
-        else if (p.s === 4) put(false, 0.55 - 0.25 * clamp((now - p.ft) / 1200, 0, 1), p.g, p.x, p.y);
-        else if (p.k < ROPE) put(false, 0.22 + 0.3 * (0.5 + 0.5 * Math.sin(p.h2 * 40 - t * 3)), p.g, p.x - cw / 2, p.y);
+        else if (p.s === 4) { const e = clamp((now - p.ft) / 450, 0, 1), dim = p.k % 3 === 0 ? 0.08 : 0; put(false, 0.4 + (dim - 0.4) * e, p.g, p.x, p.y); }
+        else if (p.k % 3 === 0) put(false, 0.08 + 0.04 * Math.sin(p.h2 * 40 + t * 1.7), p.g, p.x, p.y);
       }
 
       /* il lampo del bottone che esplode */
@@ -1956,14 +1957,6 @@
         }
       }
 
-      /* la testa */
-      if (ignited && hv > -40 && hv < H + 40 && head > startDoc()) {
-        const hx = fiberX(head);
-        const g = ctx.createRadialGradient(hx, hv, 0, hx, hv, 46);
-        g.addColorStop(0, 'rgba(61,255,110,.38)'); g.addColorStop(1, 'rgba(61,255,110,0)');
-        ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(hx - 46, hv - 46, 92, 92);
-        put(true, 1, '@', hx - cw / 2, hv - chh / 2);
-      }
       flush();
     };
 
